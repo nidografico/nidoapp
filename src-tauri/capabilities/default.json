@@ -9,8 +9,8 @@
     ],
     "remote": {
         "urls": [
-            "https://nidografico.com/*",
-            "https://*.nidografico.com/*"
+            "https://asistorapp.com/*",
+            "https://*.asistorapp.com/*"
         ]
     },
     "permissions": [
