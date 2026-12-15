@@ -1,7 +1,7 @@
 {
-    "nombre": "NidoApp",
-    "servidor": "https://nidografico.com/app/",
+    "nombre": "AsistorApp",
+    "servidor": "https://asistorapp.com/app/",
     "tamano": "compacta",
-    "color_fondo": "#06402b",
+    "color_fondo": "#000000",
     "color_texto": "#ffffff"
 }
