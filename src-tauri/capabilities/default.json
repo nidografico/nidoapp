@@ -32,6 +32,16 @@
         "allow-ia-chat",
         "allow-ia-guardar",
         "allow-ia-descargar",
-        "allow-ia-instalar-ollama"
+        "allow-ia-instalar-ollama",
+        "allow-abrir-certificado",
+        "allow-cert-estado",
+        "allow-firmar-ecf",
+        "allow-dgii-autenticar",
+        "allow-dgii-token-estado",
+        "allow-dgii-enviar",
+        "allow-dgii-consultar",
+        "allow-dgii-directorio",
+        "allow-pin-estado",
+        "allow-pin-bloquear"
     ]
 }
