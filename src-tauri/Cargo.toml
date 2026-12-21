@@ -28,6 +28,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # 20-dic-2026: PIN de la app (src/pin.rs): PBKDF2-SHA256 con sal aleatoria
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 getrandom = "0.2"
+# 20-dic-2026: certificados que llegan dentro de un ZIP renombrado a .p12 (src/firma.rs): se abren en memoria
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [profile.release]
 codegen-units = 1
