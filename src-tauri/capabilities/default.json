@@ -42,6 +42,17 @@
         "allow-dgii-consultar",
         "allow-dgii-directorio",
         "allow-pin-estado",
-        "allow-pin-bloquear"
+        "allow-pin-bloquear",
+        "allow-offline-pc",
+        "allow-offline-copia-guardar",
+        "allow-offline-rescate-confirmado",
+        "allow-offline-estado",
+        "allow-offline-rescatar",
+        "allow-offline-bloques",
+        "allow-offline-bloques-guardar",
+        "allow-offline-ventas-por-subir",
+        "allow-offline-ventas-subidas",
+        "allow-offline-retirar",
+        "allow-abrir-venta-offline"
     ]
 }
