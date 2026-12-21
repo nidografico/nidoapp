@@ -20,6 +20,26 @@ const COMANDOS: &[&str] = &[
     "ia_guardar",
     "ia_descargar",
     "ia_instalar_ollama",
+    // 20-dic-2026: firma e-CF (src/firma.rs). cert_importar y cert_borrar van solo en la capacidad «certificado» (ventana local).
+    "abrir_certificado",
+    "cerrar_certificado",
+    "cert_estado",
+    "cert_importar",
+    "cert_borrar",
+    "cert_firmar_portal",
+    "firmar_ecf",
+    // 20-dic-2026: autenticación DGII en la app (src/dgii.rs); el token no sale de la app
+    "dgii_autenticar",
+    "dgii_token_estado",
+    // F4-02: envíos y consulta desde la app (src/dgii.rs)
+    "dgii_enviar",
+    "dgii_consultar",
+    "dgii_directorio",
+    // 20-dic-2026: PIN (src/pin.rs). pin_verificar y cerrar_pin solo en la capacidad «pin» (ventana local).
+    "pin_estado",
+    "pin_verificar",
+    "pin_bloquear",
+    "cerrar_pin",
 ];
 
 fn main() {
