@@ -3,6 +3,7 @@
 //   memoria de la app (no se escribe en disco ni se le entrega al panel): el panel solo sabe si hay uno vigente.
 // - Destinos fijos: solo https://ecf.dgii.gov.do y https://fc.dgii.gov.do. El panel elige el ambiente, no la dirección.
 // - Mismo formato que el servidor (ecf-dgii-helper.php): GET semilla; POST multipart, campo «xml», archivo «semilla.xml».
+// - Un token por empresa y ambiente (20-dic-2026): cada pedido trae el RNC de la empresa (`empresa`) y usa su certificado.
 use crate::firma;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -79,12 +80,18 @@ fn token_de_respuesta(texto: &str) -> (String, String, String) {
 
 /// Pide un token nuevo a la DGII con el certificado de esta computadora.
 #[tauri::command]
-pub async fn dgii_autenticar(app: AppHandle, webview: tauri::Webview, ambiente: String) -> Result<Value, String> {
+pub async fn dgii_autenticar(app: AppHandle, webview: tauri::Webview, empresa: String, ambiente: String) -> Result<Value, String> {
     let origen = webview.url().map(|u| u.origin().ascii_serialization()).unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || autenticar(&app, &ambiente, &origen)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || autenticar(&app, &empresa, &ambiente, &origen)).await.map_err(|e| e.to_string())?
 }
 
-fn autenticar(app: &AppHandle, ambiente: &str, origen: &str) -> Result<Value, String> {
+/// Clave del token: empresa (solo dígitos) y ambiente.
+fn clave_token(empresa: &str, ambiente: &str) -> String {
+    format!("{}:{ambiente}", firma::rnc_valido(empresa).unwrap_or_default())
+}
+
+fn autenticar(app: &AppHandle, empresa: &str, ambiente: &str, origen: &str) -> Result<Value, String> {
+    firma::rnc_valido(empresa)?;
     let ag = agente();
     let semilla = ag
         .get(&url(ambiente, "semilla")?)
@@ -93,7 +100,7 @@ fn autenticar(app: &AppHandle, ambiente: &str, origen: &str) -> Result<Value, St
         .map_err(|e| format!("No se pudo obtener la semilla de la DGII: {e}"))?
         .into_string()
         .map_err(|e| e.to_string())?;
-    let firmada = firma::firmar_interno(app, &semilla, None, origen)?;
+    let firmada = firma::firmar_interno(app, empresa, &semilla, None, origen)?;
     if firmada.raiz != "SemillaModel" {
         return Err(format!("La DGII no devolvió una semilla (llegó «{}»).", firmada.raiz));
     }
@@ -114,7 +121,7 @@ fn autenticar(app: &AppHandle, ambiente: &str, origen: &str) -> Result<Value, St
     }
     let mut g = TOKENS.lock().map_err(|_| "Error interno de la app".to_string())?;
     g.get_or_insert_with(HashMap::new).insert(
-        ambiente.to_string(),
+        clave_token(empresa, ambiente),
         // La DGII da 1 hora; se renueva 5 minutos antes, igual que el servidor.
         Token { valor: token, vence: Instant::now() + Duration::from_secs(55 * 60), expira_dgii: expira.clone() },
     );
@@ -122,14 +129,14 @@ fn autenticar(app: &AppHandle, ambiente: &str, origen: &str) -> Result<Value, St
 }
 
 /// Token vigente o uno nuevo (pide la semilla; puede pedir el PIN). Solo en un hilo que puede esperar.
-fn token_o_nuevo(app: &AppHandle, ambiente: &str, origen: &str, forzar: bool) -> Result<String, String> {
+fn token_o_nuevo(app: &AppHandle, empresa: &str, ambiente: &str, origen: &str, forzar: bool) -> Result<String, String> {
     if !forzar {
-        if let Some(t) = token_vigente(ambiente) {
+        if let Some(t) = token_vigente(empresa, ambiente) {
             return Ok(t);
         }
     }
-    autenticar(app, ambiente, origen)?;
-    token_vigente(ambiente).ok_or_else(|| "La DGII no entregó token".to_string())
+    autenticar(app, empresa, ambiente, origen)?;
+    token_vigente(empresa, ambiente).ok_or_else(|| "La DGII no entregó token".to_string())
 }
 
 /// Respuesta de la DGII tal cual (el servidor la interpreta con la misma lógica de siempre).
@@ -148,7 +155,7 @@ fn nombre_archivo_valido(a: &str) -> bool {
 /// Envía a la DGII un documento YA FIRMADO con el certificado de esta computadora (decisión 20-dic-2026: el token de la
 /// PC no sirve para mandar documentos firmados por otro). Devuelve el código HTTP y el cuerpo de la respuesta.
 #[tauri::command]
-pub async fn dgii_enviar(app: AppHandle, webview: tauri::Webview, ambiente: String, servicio: String, xml: String, archivo: String) -> Result<Value, String> {
+pub async fn dgii_enviar(app: AppHandle, webview: tauri::Webview, empresa: String, ambiente: String, servicio: String, xml: String, archivo: String) -> Result<Value, String> {
     let origen = webview.url().map(|u| u.origin().ascii_serialization()).unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
         if !matches!(servicio.as_str(), "recepcion" | "recepcion_fc" | "aprobacion_comercial" | "anulacion") {
@@ -157,12 +164,12 @@ pub async fn dgii_enviar(app: AppHandle, webview: tauri::Webview, ambiente: Stri
         if !nombre_archivo_valido(&archivo) {
             return Err("Nombre de archivo no válido".into());
         }
-        firma::exigir_firmado_aqui(&app, &xml)?;
+        firma::exigir_firmado_aqui(&app, &empresa, &xml)?;
         let destino = url(&ambiente, &servicio)?;
         let (tipo, cuerpo) = multipart_xml("xml", &archivo, &xml);
         let mut ultimo = (0u16, String::new());
         for intento in 0..2 {
-            let token = token_o_nuevo(&app, &ambiente, &origen, intento > 0)?;
+            let token = token_o_nuevo(&app, &empresa, &ambiente, &origen, intento > 0)?;
             ultimo = respuesta(
                 agente()
                     .post(&destino)
@@ -183,10 +190,10 @@ pub async fn dgii_enviar(app: AppHandle, webview: tauri::Webview, ambiente: Stri
 }
 
 /// GET a la DGII con el token de esta computadora (renueva el token una vez si responde 401).
-fn get_con_token(app: &AppHandle, ambiente: &str, origen: &str, destino: &str) -> Result<(u16, String), String> {
+fn get_con_token(app: &AppHandle, empresa: &str, ambiente: &str, origen: &str, destino: &str) -> Result<(u16, String), String> {
     let mut ultimo = (0u16, String::new());
     for intento in 0..2 {
-        let token = token_o_nuevo(app, ambiente, origen, intento > 0)?;
+        let token = token_o_nuevo(app, empresa, ambiente, origen, intento > 0)?;
         ultimo = respuesta(agente().get(destino).set("Accept", "application/json").set("Authorization", &format!("Bearer {token}")).call())?;
         if ultimo.0 != 401 {
             break;
@@ -198,14 +205,14 @@ fn get_con_token(app: &AppHandle, ambiente: &str, origen: &str, destino: &str) -
 /// Directorio de receptores electrónicos de la DGII para un RNC (para entregar el e-CF al comprador; quien habla con el
 /// comprador es el servidor: decisión del 20-dic-2026).
 #[tauri::command]
-pub async fn dgii_directorio(app: AppHandle, webview: tauri::Webview, ambiente: String, rnc: String) -> Result<Value, String> {
+pub async fn dgii_directorio(app: AppHandle, webview: tauri::Webview, empresa: String, ambiente: String, rnc: String) -> Result<Value, String> {
     let origen = webview.url().map(|u| u.origin().ascii_serialization()).unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
         if !matches!(rnc.len(), 9 | 11) || !rnc.chars().all(|c| c.is_ascii_digit()) {
             return Err("RNC no válido".into());
         }
         let destino = format!("{}?RNC={}", url(&ambiente, "directorio")?, rnc);
-        let (http, cuerpo) = get_con_token(&app, &ambiente, &origen, &destino)?;
+        let (http, cuerpo) = get_con_token(&app, &empresa, &ambiente, &origen, &destino)?;
         Ok(json!({ "http": http, "cuerpo": cuerpo }))
     })
     .await
@@ -214,14 +221,14 @@ pub async fn dgii_directorio(app: AppHandle, webview: tauri::Webview, ambiente: 
 
 /// Consulta el resultado de un TrackId con el token de esta computadora.
 #[tauri::command]
-pub async fn dgii_consultar(app: AppHandle, webview: tauri::Webview, ambiente: String, track_id: String) -> Result<Value, String> {
+pub async fn dgii_consultar(app: AppHandle, webview: tauri::Webview, empresa: String, ambiente: String, track_id: String) -> Result<Value, String> {
     let origen = webview.url().map(|u| u.origin().ascii_serialization()).unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
         if track_id.is_empty() || track_id.len() > 80 || !track_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             return Err("TrackId no válido".into());
         }
         let destino = format!("{}?trackid={}", url(&ambiente, "consulta_resultado")?, track_id);
-        let ultimo = get_con_token(&app, &ambiente, &origen, &destino)?;
+        let ultimo = get_con_token(&app, &empresa, &ambiente, &origen, &destino)?;
         Ok(json!({ "http": ultimo.0, "cuerpo": ultimo.1 }))
     })
     .await
@@ -230,18 +237,18 @@ pub async fn dgii_consultar(app: AppHandle, webview: tauri::Webview, ambiente: S
 
 /// Si la app tiene un token vigente para ese ambiente (nunca devuelve el token).
 #[tauri::command]
-pub fn dgii_token_estado(ambiente: String) -> Value {
+pub fn dgii_token_estado(empresa: String, ambiente: String) -> Value {
     let g = TOKENS.lock().ok();
-    match g.as_ref().and_then(|m| m.as_ref()).and_then(|m| m.get(&ambiente)) {
+    match g.as_ref().and_then(|m| m.as_ref()).and_then(|m| m.get(&clave_token(&empresa, &ambiente))) {
         Some(t) if t.vence > Instant::now() => json!({ "vigente": true, "expira": t.expira_dgii }),
         _ => json!({ "vigente": false }),
     }
 }
 
 /// Token vigente para usarlo en los envíos (F4-02). Solo dentro de la app.
-pub(crate) fn token_vigente(ambiente: &str) -> Option<String> {
+pub(crate) fn token_vigente(empresa: &str, ambiente: &str) -> Option<String> {
     let g = TOKENS.lock().ok()?;
-    g.as_ref()?.get(ambiente).filter(|t| t.vence > Instant::now()).map(|t| t.valor.clone())
+    g.as_ref()?.get(&clave_token(empresa, ambiente)).filter(|t| t.vence > Instant::now()).map(|t| t.valor.clone())
 }
 
 #[cfg(test)]
