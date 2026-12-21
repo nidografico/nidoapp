@@ -59,6 +59,9 @@ const COMANDOS: &[&str] = &[
     "offline_empresas",
     "offline_venta_datos",
     "offline_emitir",
+    // F9-08: entrada con el PIN de venta de cada usuario (solo la ventana de venta)
+    "offline_usuario_entrar",
+    "offline_usuario_salir",
 ];
 
 fn main() {
