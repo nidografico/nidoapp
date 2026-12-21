@@ -88,7 +88,7 @@ pub(crate) fn asegurar_autorizado(app: &AppHandle) -> Result<(), String> {
     }
     let guardado = firma::leer_guardado(app);
     if guardado.get("pin").is_none() {
-        return Err("Este certificado no tiene PIN. Vuelve a cargarlo en «Certificado» para crear uno.".into());
+        return Err("La app no tiene PIN. Carga un certificado en «Certificado» para crear uno.".into());
     }
     let (tx, rx) = channel();
     ESPERANDO.lock().map_err(|_| "Error interno de la app".to_string())?.push(tx);
@@ -149,9 +149,18 @@ pub fn pin_estado(app: AppHandle) -> Value {
 #[tauri::command]
 pub fn pin_verificar(app: AppHandle, window: tauri::WebviewWindow, pin: String) -> Result<Value, String> {
     exigir_ventana_pin(&window)?;
-    let mut g = firma::leer_guardado(&app);
+    verificar(&app, &pin)?;
+    autorizar_ahora();
+    avisar_esperando(true);
+    let _ = window.close();
+    Ok(json!({ "ok": true, "autorizado_min": minutos_autorizado() }))
+}
+
+/// Revisa el PIN de la app con sus intentos y bloqueo (ventana del PIN y al agregar otro certificado). No autoriza.
+pub(crate) fn verificar(app: &AppHandle, pin: &str) -> Result<(), String> {
+    let mut g = firma::leer_guardado(app);
     let Some(p) = g.get_mut("pin") else {
-        return Err("Este certificado no tiene PIN. Vuelve a cargarlo en «Certificado».".into());
+        return Err("La app no tiene PIN. Carga un certificado en «Certificado».".into());
     };
     let ahora = ahora_seg();
     let bloq = p.get("bloqueado_hasta").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -161,21 +170,18 @@ pub fn pin_verificar(app: AppHandle, window: tauri::WebviewWindow, pin: String) 
     let sal = B64.decode(p.get("sal").and_then(|v| v.as_str()).unwrap_or("")).unwrap_or_default();
     let hash = B64.decode(p.get("hash").and_then(|v| v.as_str()).unwrap_or("")).unwrap_or_default();
     let iter = p.get("iter").and_then(|v| v.as_u64()).unwrap_or(ITERACIONES as u64) as u32;
-    if iguales(&derivar(&pin, &sal, iter), &hash) {
+    if iguales(&derivar(pin, &sal, iter), &hash) {
         p["fallos"] = json!(0);
         p["bloqueado_hasta"] = json!(0);
-        firma::escribir_guardado(&app, &g)?;
-        autorizar_ahora();
-        avisar_esperando(true);
-        let _ = window.close();
-        return Ok(json!({ "ok": true, "autorizado_min": minutos_autorizado() }));
+        firma::escribir_guardado(app, &g)?;
+        return Ok(());
     }
     let fallos = p.get("fallos").and_then(|v| v.as_u64()).unwrap_or(0) + 1;
     p["fallos"] = json!(if fallos >= MAX_FALLOS { 0 } else { fallos });
     if fallos >= MAX_FALLOS {
         p["bloqueado_hasta"] = json!(ahora + BLOQUEO_SEG);
     }
-    firma::escribir_guardado(&app, &g)?;
+    firma::escribir_guardado(app, &g)?;
     if fallos >= MAX_FALLOS {
         Err(format!("PIN incorrecto. Se bloqueó la firma por {} minutos.", BLOQUEO_SEG / 60))
     } else {
