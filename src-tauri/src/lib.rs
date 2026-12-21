@@ -25,6 +25,10 @@ mod firma; // 20-dic-2026: firma e-CF con el certificado de esta computadora —
 mod dgii; // 20-dic-2026: semilla y token de la DGII desde esta computadora — ver src/dgii.rs
 #[cfg(any(windows, target_os = "macos"))]
 mod pin; // 20-dic-2026: PIN de la app para firmar — ver src/pin.rs
+#[cfg(any(windows, target_os = "macos"))]
+mod offline; // 21-dic-2026 (F9-02): copia local para vender sin internet — ver src/offline.rs
+#[cfg(any(windows, target_os = "macos"))]
+mod venta; // 21-dic-2026 (F9-04): arma el e-CF E31/E32 de la venta sin internet — ver src/venta.rs
 
 const BASE: &str = include_str!("../../app.json");
 const INIT: &str = include_str!("init.js");
@@ -541,7 +545,22 @@ pub fn run() {
         pin::pin_estado,
         pin::pin_verificar,
         pin::pin_bloquear,
-        pin::cerrar_pin
+        pin::cerrar_pin,
+        offline::offline_pc,
+        offline::offline_copia_guardar,
+        offline::offline_rescate_confirmado,
+        offline::offline_estado,
+        offline::offline_rescatar,
+        offline::offline_bloques,
+        offline::offline_bloques_guardar,
+        offline::offline_ventas_por_subir,
+        offline::offline_ventas_subidas,
+        offline::offline_retirar,
+        offline::abrir_venta_offline,
+        offline::cerrar_venta_offline,
+        offline::offline_empresas,
+        offline::offline_venta_datos,
+        offline::offline_emitir
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![leer_config, abrir_enlace]);
