@@ -1,0 +1,17 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "venta",
+    "description": "Ventana local de venta sin conexi\u00f3n",
+    "windows": [
+        "venta"
+    ],
+    "permissions": [
+        "core:default",
+        "allow-offline-empresas",
+        "allow-offline-venta-datos",
+        "allow-offline-emitir",
+        "allow-cerrar-venta-offline",
+        "allow-imprimir",
+        "allow-pin-estado"
+    ]
+}
