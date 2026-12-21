@@ -560,7 +560,9 @@ pub fn run() {
         offline::cerrar_venta_offline,
         offline::offline_empresas,
         offline::offline_venta_datos,
-        offline::offline_emitir
+        offline::offline_emitir,
+        offline::offline_usuario_entrar,
+        offline::offline_usuario_salir
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![leer_config, abrir_enlace]);
