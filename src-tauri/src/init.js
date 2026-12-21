@@ -86,4 +86,35 @@
         window.open(a.href);
     }, true);
     // 9-dic-2026: se quitó el botón «← Volver» de las pantallas sueltas (pedido de Erick): el panel ya es la raíz de los archivos.
+    // F9-04 (21-dic-2026): si se cae la conexión con el servidor estando en el panel, aviso con «Vender sin conexión»
+    // (la ventana local de venta). Solo en computadora y en páginas del servidor; se quita sola al volver la conexión.
+    if (!android && /^https?:$/.test(location.protocol) && window.top === window) {
+        (function () {
+            var caja = null, fallos = 0;
+            function mostrar(sin) {
+                if (!sin) { if (caja) caja.hidden = true; return; }
+                if (!caja) {
+                    caja = document.createElement('div');
+                    caja.setAttribute('role', 'alert');
+                    caja.setAttribute('style', 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:12px;align-items:center;'
+                        + 'max-width:calc(100vw - 32px);padding:10px 14px;border-radius:12px;background:#b42318;color:#fff;font:14px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35)');
+                    caja.innerHTML = '<span>Sin conexión con el servidor.</span><button type="button" style="font:700 13px system-ui;padding:7px 12px;border-radius:9px;border:0;background:#fff;color:#b42318;cursor:pointer">Vender sin conexión</button>';
+                    caja.querySelector('button').addEventListener('click', function () { invocar('abrir_venta_offline').catch(function () {}); });
+                    (document.body || document.documentElement).appendChild(caja);
+                }
+                caja.hidden = false;
+            }
+            function probar() {
+                var ctrl = window.AbortController ? new AbortController() : null;
+                var corte = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
+                fetch(location.origin + '/', { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+                    .then(function () { fallos = 0; mostrar(false); })
+                    .catch(function () { fallos++; if (fallos >= 2 || !navigator.onLine) mostrar(true); })
+                    .finally(function () { clearTimeout(corte); });
+            }
+            window.addEventListener('offline', function () { mostrar(true); });
+            window.addEventListener('online', function () { fallos = 0; probar(); });
+            setInterval(function () { if (!document.hidden || !navigator.onLine) probar(); }, 60000);
+        })();
+    }
 })();
