@@ -528,6 +528,7 @@ pub fn run() {
         firma::abrir_certificado,
         firma::cerrar_certificado,
         firma::cert_estado,
+        firma::cert_ventana,
         firma::cert_importar,
         firma::cert_borrar,
         firma::cert_firmar_portal,
