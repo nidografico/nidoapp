@@ -8,6 +8,7 @@
     "permissions": [
         "core:default",
         "allow-cert-estado",
+        "allow-cert-ventana",
         "allow-cert-importar",
         "allow-cert-borrar",
         "allow-cert-firmar-portal",
