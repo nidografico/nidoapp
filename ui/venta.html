@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vender sin conexión</title>
+<!--
+F9-04 (21-dic-2026): venta sin internet en la app de PC (decisiones de Erick en Avances F9-01 y F9-04).
+- Solo esta ventana local lee la copia y emite (src/offline.rs exige la ventana «venta»); el panel web no puede.
+- E32 sin RNC y E31 con RNC o cédula; precio de la copia con descuento por línea en %; efectivo, tarjeta o transferencia.
+- El precio, el ITBIS y el nombre los pone la app desde la copia: esta pantalla solo manda producto, cantidad y descuento.
+- Ticket de 80 mm con el mismo formato de la web (QR, código de seguridad y fecha de firma) y la nota de contingencia.
+-->
+<style>
+:root { --verde: #06402b; --borde: #e4e7ec; --suave: #f8fafc; --texto: #101828; --gris: #667085; --rojo: #b42318; --aviso: #93370d; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: var(--texto); background: var(--suave); }
+button, input, select { font: inherit; }
+button { cursor: pointer; border-radius: 10px; border: 1px solid var(--borde); background: #fff; padding: 8px 14px; }
+button.pri { background: var(--verde); border-color: var(--verde); color: #fff; font-weight: 700; }
+button:disabled { opacity: .55; cursor: default; }
+input, select { border: 1px solid var(--borde); border-radius: 10px; padding: 8px 10px; background: #fff; min-width: 0; }
+[hidden] { display: none !important; }
+header.top { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--verde); color: #fff; }
+header.top h1 { font-size: 16px; margin: 0; flex: 1; }
+header.top small { opacity: .85; }
+.aviso { margin: 10px 16px 0; padding: 10px 14px; border-radius: 12px; background: #fffaeb; border: 1px solid #fedf89; color: var(--aviso); }
+.aviso.mal { background: #fef3f2; border-color: #fecdca; color: #912018; }
+.aviso.bien { background: #ecfdf3; border-color: #abefc6; color: #05603a; }
+/* Empresas */
+#empresas { max-width: 560px; margin: 40px auto; padding: 0 16px; display: grid; gap: 12px; }
+.emp { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: #fff; border: 1px solid var(--borde); border-radius: 14px; }
+.emp div { flex: 1; } .emp small { color: var(--gris); display: block; }
+/* Venta */
+#venta { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); gap: 14px; padding: 14px 16px; height: calc(100% - 52px); }
+.panel { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; min-height: 0; }
+.buscar { display: flex; gap: 8px; margin-bottom: 10px; } .buscar input { flex: 1; }
+#productos { overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; align-content: start; }
+.prod { text-align: left; padding: 10px; border-radius: 12px; display: grid; gap: 2px; }
+.prod b { font-size: 13px; } .prod span { color: var(--gris); font-size: 12px; }
+.prod:hover { border-color: var(--verde); }
+#carrito { flex: 1; overflow: auto; display: grid; gap: 6px; align-content: start; margin: 8px 0; }
+.ln { display: grid; grid-template-columns: minmax(0, 1fr) 76px 66px 86px 28px; gap: 6px; align-items: center; font-size: 13px; }
+.ln input { padding: 5px 6px; text-align: right; } .ln .q { text-align: right; font-weight: 600; } .ln button { padding: 2px 6px; }
+.ln .n small { color: var(--gris); display: block; }
+.cab { font-size: 11px; color: var(--gris); text-transform: uppercase; letter-spacing: .03em; }
+.cliente { display: grid; gap: 6px; padding: 8px 0; border-top: 1px solid var(--borde); }
+.cliente .fila { display: flex; gap: 6px; } .cliente .fila > * { flex: 1; }
+#sugCliente { display: grid; gap: 4px; max-height: 120px; overflow: auto; }
+#sugCliente button { text-align: left; padding: 6px 10px; }
+.tipo { font-weight: 700; color: var(--verde); }
+.totales { border-top: 1px solid var(--borde); padding-top: 8px; display: grid; gap: 2px; }
+.totales div { display: flex; justify-content: space-between; } .totales .gran { font-size: 20px; font-weight: 800; }
+.cobro { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+#error { color: var(--rojo); min-height: 18px; font-size: 13px; }
+/* Ticket (80 mm, mismo formato que app/pages/ventas/imprimir-ticket.php) */
+#hecho { max-width: 720px; margin: 20px auto; display: grid; justify-items: center; gap: 12px; padding: 0 16px; }
+#hecho .acciones { display: flex; gap: 8px; }
+#ticket { width: 80mm; background: #fff; color: #000; padding: 10px 5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 11px; line-height: 1.3; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+#ticket * { margin: 0; padding: 0; }
+.tk-head { text-align: center; } .ticket-logo { max-width: 120px; max-height: 80px; margin: 0 auto 6px; display: block; }
+.ticket-name { font-size: 16px; font-weight: bold; text-transform: uppercase; margin: 4px 0 2px; }
+.tk-head-line { font-size: 11px; margin: 1px 0; overflow-wrap: anywhere; }
+.tk-head-doc { font-weight: 800; font-size: 14px; text-transform: uppercase; letter-spacing: .3px; margin: 3px 0; }
+.tk-estrellas { margin: 5px 0; white-space: nowrap; overflow: hidden; }
+.ticket-banner-prueba { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; font-size: 9px; font-weight: 800; text-align: center; padding: 5px 6px; margin: 0 0 8px; text-transform: uppercase; }
+.ticket-separator { border-top: 1px dashed #000; margin: 8px 0 !important; }
+.ticket-item { margin: 5px 0 !important; } .ticket-item-name { font-weight: bold; margin-bottom: 2px; overflow-wrap: anywhere; }
+.ticket-item-details { display: flex; justify-content: space-between; font-size: 10px; margin-top: 1px; }
+.ticket-item-details.sub { margin-left: 5px !important; font-size: 9px; color: #666; }
+.ticket-item-price { font-weight: 600; white-space: nowrap; margin-left: 8px !important; }
+.ticket-total-row { display: flex; justify-content: space-between; margin: 2px 0 !important; }
+.ticket-grand-total { margin-top: 6px !important; padding-top: 4px !important; border-top: 1px solid #000; font-size: 13px; font-weight: 800; }
+.ticket-thanks { text-align: center; font-weight: 700; margin: 8px 0 4px !important; }
+.ticket-attended { text-align: center; font-size: 10px; margin: 4px 0 !important; }
+.ticket-qr-footer { text-align: center; margin-top: 10px !important; padding-top: 8px !important; border-top: 1px dashed #000; }
+.ticket-qr { width: 96px; height: 96px; margin: 4px auto !important; display: block; }
+.ticket-qr svg { width: 96px; height: 96px; }
+.ticket-qr-sec { font-size: 10px; margin: 0 0 2px !important; }
+.ticket-contingencia { font-size: 10px; font-weight: 700; font-style: italic; margin: 6px 0 0 !important; line-height: 1.3; }
+@media print {
+    @page { margin: 0; size: 80mm auto; }
+    body { background: #fff; }
+    body > *:not(#hecho), #hecho > *:not(#ticket) { display: none !important; }
+    #hecho { margin: 0; padding: 0; display: block; }
+    #ticket { box-shadow: none; padding: 5mm; width: 80mm; }
+}
+@media (max-width: 960px) { #venta { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<header class="top">
+    <h1 id="titulo">Vender sin conexión</h1>
+    <small id="estado"></small>
+    <button type="button" id="cambiarEmp" hidden>Cambiar empresa</button>
+    <button type="button" id="cerrar">Cerrar</button>
+</header>
+<div id="avisos"></div>
+
+<section id="empresas"><p>Buscando las empresas de esta computadora…</p></section>
+
+<section id="venta" hidden>
+    <div class="panel">
+        <div class="buscar"><input id="q" type="search" placeholder="Buscar producto por nombre o código" autocomplete="off"></div>
+        <div id="productos"></div>
+    </div>
+    <div class="panel">
+        <div class="ln cab"><span>Producto</span><span>Cant.</span><span>Desc. %</span><span class="q">Importe</span><span></span></div>
+        <div id="carrito"></div>
+        <div class="cliente">
+            <div class="fila"><input id="cBuscar" type="search" placeholder="Cliente: nombre o RNC (vacío = consumidor final)" autocomplete="off"></div>
+            <div id="sugCliente"></div>
+            <div id="cNuevo" class="fila" hidden><input id="cNombre" placeholder="Nombre del cliente nuevo"><input id="cRnc" placeholder="RNC o cédula" inputmode="numeric"></div>
+            <small><span class="tipo" id="tipo">Consumo (E32)</span> · <span id="cElegido">Consumidor final</span> · <a href="#" id="cQuitar" hidden>quitar</a> <a href="#" id="cNuevoBtn">cliente nuevo</a></small>
+        </div>
+        <div class="totales">
+            <div><span>Subtotal</span><span id="tSub">0.00</span></div>
+            <div><span>ITBIS</span><span id="tItbis">0.00</span></div>
+            <div class="gran"><span>Total</span><span id="tTotal">0.00</span></div>
+        </div>
+        <div class="cobro">
+            <select id="cobro"><option value="efectivo">Efectivo</option><option value="tarjeta">Tarjeta</option><option value="transferencia">Transferencia</option></select>
+            <input id="recibido" type="number" min="0" step="0.01" placeholder="Recibido">
+            <input id="vendedor" placeholder="Lo atendió" style="grid-column: 1 / -1">
+        </div>
+        <div id="error"></div>
+        <button type="button" class="pri" id="emitir" disabled>Cobrar y emitir</button>
+    </div>
+</section>
+
+<section id="hecho" hidden>
+    <div class="aviso bien" id="hechoMsg"></div>
+    <div class="acciones"><button type="button" class="pri" id="imprimir">Imprimir</button><button type="button" id="nueva">Nueva venta</button></div>
+    <div id="ticket"></div>
+</section>
+
+<script>
+(function () {
+    'use strict';
+    var invocar = function (c, a) { return window.__TAURI_INTERNALS__.invoke(c, a || {}); };
+    var $ = function (id) { return document.getElementById(id); };
+    var emp = null, copia = null, carrito = [], cliente = null, ultimo = null;
+    var esMac = /Mac/i.test(navigator.platform || '');
+
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function rd(n) { // ventas_round_money (3.er decimal)
+        var neg = n < 0; n = Math.abs(n);
+        var esc3 = Math.floor(n * 1000 + 1e-9), cts = Math.floor(n * 100 + 1e-9);
+        if (esc3 - cts * 10 >= 5) cts++;
+        return (neg ? -cts : cts) / 100;
+    }
+    function m(n) { return (Number(n) || 0).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function aviso(txt, tono) { $('avisos').insertAdjacentHTML('beforeend', '<div class="aviso ' + (tono || '') + '">' + txt + '</div>'); }
+    function sinAcentos(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+
+    $('cerrar').onclick = function () { invocar('cerrar_venta_offline').catch(function () { window.close(); }); };
+    $('cambiarEmp').onclick = function () { location.reload(); };
+
+    // ---------- Empresas ----------
+    invocar('offline_empresas').then(function (lista) {
+        var box = $('empresas');
+        if (!lista || !lista.length) {
+            box.innerHTML = '<div class="aviso mal">Esta computadora todavía no tiene copia para vender sin conexión. Se baja sola cuando entras con internet a una empresa que tiene su certificado en esta PC.</div>';
+            return;
+        }
+        box.innerHTML = '<h2 style="margin:0">¿Con qué empresa vendes?</h2>' + lista.map(function (e, i) {
+            var q = (e.bloques && e.bloques.E32 ? e.bloques.E32.restantes : 0);
+            return '<div class="emp"><div><b>' + esc(e.nombre || ('RNC ' + e.rnc)) + '</b><small>RNC ' + esc(e.rnc) + ' · copia del ' + esc(fecha(e.fecha))
+                + ' · ' + q + ' e-NCF de consumo · ' + e.pendientes + ' venta(s) sin subir</small></div><button type="button" class="pri" data-i="' + i + '">Vender</button></div>';
+        }).join('');
+        box.onclick = function (ev) {
+            var b = ev.target.closest('button[data-i]');
+            if (b) abrir(lista[Number(b.getAttribute('data-i'))]);
+        };
+        if (lista.length === 1) abrir(lista[0]);
+    }).catch(function (e) { $('empresas').innerHTML = '<div class="aviso mal">' + esc(e) + '</div>'; });
+
+    function fecha(iso) { var d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString('es-DO', { dateStyle: 'short', timeStyle: 'short' }); }
+
+    function abrir(e) {
+        emp = e;
+        $('empresas').innerHTML = '<p>Escribe el PIN de la app en su ventana para abrir la copia…</p>';
+        invocar('offline_venta_datos', { empresa: e.rnc }).then(function (c) {
+            copia = c;
+            $('empresas').hidden = true;
+            $('venta').hidden = false;
+            $('cambiarEmp').hidden = false;
+            $('titulo').textContent = 'Vender sin conexión · ' + (c.empresa.nombre_comercial_sistema || c.empresa.nombre_sistema || e.nombre);
+            $('vendedor').value = localStorage.getItem('nido_offline_vendedor') || '';
+            var h = c.horas_sin_conexion;
+            var lim = c.limites || { aviso_horas: 24, bloqueo_horas: 72 };
+            if (h == null || h >= lim.bloqueo_horas) {
+                aviso('Llevas más de ' + lim.bloqueo_horas + ' horas sin conexión. Conéctate a internet para subir las ventas y poner al día la copia antes de seguir vendiendo.', 'mal');
+            } else if (h >= lim.aviso_horas) {
+                aviso('Llevas ' + h + ' horas sin conexión. Conéctate pronto: a las ' + lim.bloqueo_horas + ' horas la app deja de vender sin conexión.');
+            }
+            if (c.prueba) aviso('Ambiente de pruebas de la DGII: los comprobantes no tienen validez fiscal.');
+            estado();
+            pintarProductos();
+            pintarCarrito();
+            $('q').focus();
+        }).catch(function (err) { $('empresas').innerHTML = '<div class="aviso mal">' + esc(err) + '</div><button type="button" onclick="location.reload()">Volver</button>'; });
+    }
+
+    function estado() {
+        var b = copia.bloques || {};
+        $('estado').textContent = 'Quedan ' + ((b.E32 || {}).restantes || 0) + ' e-NCF de consumo y ' + ((b.E31 || {}).restantes || 0) + ' de crédito fiscal · '
+            + (copia.pendientes || 0) + ' venta(s) por subir';
+    }
+
+    // ---------- Productos ----------
+    function pintarProductos() {
+        var q = sinAcentos($('q').value.trim());
+        var lista = (copia.productos || []).filter(function (p) {
+            return !q || sinAcentos(p.nombre).indexOf(q) >= 0 || sinAcentos(p.sku).indexOf(q) >= 0;
+        }).slice(0, 120);
+        $('productos').innerHTML = lista.map(function (p) {
+            return '<button type="button" class="prod" data-id="' + p.id + '"><b>' + esc(p.nombre) + '</b><span>RD$ ' + m(p.precio)
+                + (p.itebis > 0 ? ' + ITBIS ' + p.itebis + '%' : ' · exento') + (p.uabrev ? ' · ' + esc(p.uabrev) : '') + '</span></button>';
+        }).join('') || '<p style="color:var(--gris)">Sin productos con ese nombre.</p>';
+    }
+    $('q').addEventListener('input', pintarProductos);
+    $('q').addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') { var b = $('productos').querySelector('.prod'); if (b) b.click(); }
+    });
+    $('productos').addEventListener('click', function (ev) {
+        var b = ev.target.closest('.prod');
+        if (!b) return;
+        var p = (copia.productos || []).find(function (x) { return String(x.id) === b.getAttribute('data-id'); });
+        if (!p) return;
+        var ya = carrito.find(function (l) { return l.p.id === p.id; });
+        if (ya) ya.cantidad += 1; else carrito.push({ p: p, cantidad: 1, descuento: 0 });
+        pintarCarrito();
+    });
+
+    // ---------- Carrito y totales (vista previa; los totales que valen los calcula la app al emitir) ----------
+    function cantCobrada(l) { return l.p.minimo > 0 && l.cantidad > 0 && l.cantidad < l.p.minimo ? l.p.minimo : l.cantidad; }
+    function calc() {
+        var sub = 0, g18 = 0, g16 = 0;
+        carrito.forEach(function (l) {
+            var bruto = rd(cantCobrada(l) * l.p.precio), desc = rd(cantCobrada(l) * l.p.precio * l.descuento / 100);
+            var monto = rd(bruto - desc);
+            l.monto = monto;
+            sub += monto;
+            var envio = /envio|shipping|delivery|entrega|flete/.test(sinAcentos(l.p.nombre));
+            if (!envio && l.p.itebis >= 17.5) g18 += monto; else if (!envio && l.p.itebis >= 15.5) g16 += monto;
+        });
+        var itbis = rd(rd(g18) * 0.18) + rd(rd(g16) * 0.16);
+        return { sub: rd(sub), itbis: rd(itbis), total: rd(sub + itbis) };
+    }
+    function pintarCarrito() {
+        $('carrito').innerHTML = carrito.map(function (l, i) {
+            return '<div class="ln" data-i="' + i + '"><span class="n">' + esc(l.p.nombre) + (l.p.minimo > 0 ? '<small>mínimo ' + l.p.minimo + '</small>' : '') + '</span>'
+                + '<input type="number" class="cant" min="0" step="' + (l.p.dec ? '0.01' : '1') + '" value="' + l.cantidad + '">'
+                + '<input type="number" class="desc" min="0" max="100" step="0.5" value="' + l.descuento + '">'
+                + '<span class="q"></span><button type="button" class="del" title="Quitar">✕</button></div>';
+        }).join('') || '<p style="color:var(--gris)">Toca un producto para agregarlo.</p>';
+        totales();
+    }
+    function totales() {
+        var t = calc();
+        Array.prototype.forEach.call($('carrito').querySelectorAll('.ln'), function (row) {
+            var l = carrito[Number(row.getAttribute('data-i'))];
+            if (l) row.querySelector('.q').textContent = m(l.monto);
+        });
+        $('tSub').textContent = m(t.sub);
+        $('tItbis').textContent = m(t.itbis);
+        $('tTotal').textContent = 'RD$ ' + m(t.total);
+        var h = copia && copia.horas_sin_conexion, lim = (copia && copia.limites) || { bloqueo_horas: 72 };
+        $('emitir').disabled = !carrito.length || h == null || h >= lim.bloqueo_horas;
+        $('recibido').hidden = $('cobro').value !== 'efectivo';
+        tipo();
+    }
+    $('carrito').addEventListener('input', function (ev) {
+        var row = ev.target.closest('.ln');
+        if (!row) return;
+        var l = carrito[Number(row.getAttribute('data-i'))];
+        if (ev.target.classList.contains('cant')) l.cantidad = Math.max(0, Number(ev.target.value) || 0);
+        if (ev.target.classList.contains('desc')) l.descuento = Math.min(100, Math.max(0, Number(ev.target.value) || 0));
+        totales();
+    });
+    $('carrito').addEventListener('click', function (ev) {
+        var b = ev.target.closest('.del');
+        if (!b) return;
+        carrito.splice(Number(b.closest('.ln').getAttribute('data-i')), 1);
+        pintarCarrito();
+    });
+    $('cobro').addEventListener('change', totales);
+
+    // ---------- Cliente: de la copia, o uno nuevo básico (nombre y RNC) ----------
+    function rncCliente() {
+        if (cliente) return String(cliente.rnc || '');
+        return $('cNuevo').hidden ? '' : $('cRnc').value.replace(/\D/g, '');
+    }
+    function tipo() {
+        var r = rncCliente();
+        var e31 = r.length === 9 || r.length === 11;
+        $('tipo').textContent = e31 ? 'Crédito fiscal (E31)' : 'Consumo (E32)';
+    }
+    $('cBuscar').addEventListener('input', function () {
+        var q = sinAcentos(this.value.trim()), d = q.replace(/\D/g, '');
+        if (q.length < 2) { $('sugCliente').innerHTML = ''; return; }
+        var lista = (copia.clientes || []).filter(function (c) {
+            return sinAcentos(c.nombre).indexOf(q) >= 0 || (d.length >= 3 && String(c.rnc).indexOf(d) >= 0);
+        }).slice(0, 8);
+        $('sugCliente').innerHTML = lista.map(function (c) {
+            return '<button type="button" data-id="' + c.id + '">' + esc(c.nombre) + (c.rnc ? ' · ' + esc(c.rnc) : '') + '</button>';
+        }).join('') || '<small style="color:var(--gris)">No está en la copia. Usa «cliente nuevo».</small>';
+    });
+    $('sugCliente').addEventListener('click', function (ev) {
+        var b = ev.target.closest('button[data-id]');
+        if (!b) return;
+        cliente = (copia.clientes || []).find(function (c) { return String(c.id) === b.getAttribute('data-id'); }) || null;
+        $('cNuevo').hidden = true;
+        $('sugCliente').innerHTML = '';
+        $('cBuscar').value = '';
+        $('cElegido').textContent = cliente ? cliente.nombre + (cliente.rnc ? ' · ' + cliente.rnc : '') : 'Consumidor final';
+        $('cQuitar').hidden = !cliente;
+        tipo();
+    });
+    $('cQuitar').onclick = function (ev) { ev.preventDefault(); cliente = null; this.hidden = true; $('cElegido').textContent = 'Consumidor final'; tipo(); };
+    $('cNuevoBtn').onclick = function (ev) {
+        ev.preventDefault();
+        cliente = null;
+        $('cQuitar').hidden = true;
+        $('cNuevo').hidden = !$('cNuevo').hidden;
+        $('cElegido').textContent = $('cNuevo').hidden ? 'Consumidor final' : 'Cliente nuevo (se crea al subir la venta)';
+        if (!$('cNuevo').hidden) $('cNombre').focus();
+        tipo();
+    };
+    $('cRnc').addEventListener('input', tipo);
+
+    // ---------- Emitir ----------
+    $('emitir').onclick = function () {
+        $('error').textContent = '';
+        var t = calc();
+        var cobro = $('cobro').value;
+        var recibido = Number($('recibido').value) || 0;
+        if (cobro === 'efectivo' && recibido > 0 && recibido < t.total) { $('error').textContent = 'Lo recibido es menos que el total.'; return; }
+        var pedido = {
+            lineas: carrito.filter(function (l) { return l.cantidad > 0; }).map(function (l) { return { id: l.p.id, cantidad: l.cantidad, descuento: l.descuento }; }),
+            cliente: cliente ? { id: cliente.id } : ($('cNuevo').hidden ? {} : { nombre: $('cNombre').value.trim(), rnc: $('cRnc').value.replace(/\D/g, '') }),
+            cobro: cobro, recibido: recibido, usuario: $('vendedor').value.trim()
+        };
+        localStorage.setItem('nido_offline_vendedor', pedido.usuario);
+        $('emitir').disabled = true;
+        $('emitir').textContent = 'Firmando…';
+        invocar('offline_emitir', { empresa: emp.rnc, pedido: pedido }).then(function (r) {
+            ultimo = r;
+            copia.pendientes = r.pendientes;
+            var b = copia.bloques && copia.bloques[r.encf.slice(0, 3)];
+            if (b) b.restantes = Math.max(0, (b.restantes || 0) - 1);
+            estado();
+            ticket(r);
+            $('venta').hidden = true;
+            $('hecho').hidden = false;
+            $('hechoMsg').textContent = r.encf + ' emitido y firmado. Se enviará a la DGII cuando vuelva la conexión.'
+                + (r.devuelta > 0 ? ' Devuelta: RD$ ' + m(r.devuelta) + '.' : '');
+        }).catch(function (e) {
+            $('error').textContent = String(e && e.message || e);
+        }).finally(function () {
+            $('emitir').textContent = 'Cobrar y emitir';
+            totales();
+        });
+    };
+
+    function ticket(r) {
+        var e = r.empresa || {}, c = r.cliente || {}, t = r.totales || {};
+        var fecha = r.fecha.slice(8, 10) + '-' + r.fecha.slice(5, 7) + '-' + r.fecha.slice(0, 4);
+        var cobro = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }[r.cobro] || r.cobro;
+        var vence = r.encf.indexOf('E31') === 0 && r.vence ? r.vence.slice(8, 10) + '-' + r.vence.slice(5, 7) + '-' + r.vence.slice(0, 4) : '';
+        var h = '';
+        if (r.prueba) h += '<div class="ticket-banner-prueba">Documento de prueba — no tiene validez fiscal</div>';
+        h += '<div class="tk-head">';
+        if (r.logo) h += '<img class="ticket-logo" src="' + esc(r.logo) + '" alt="">';
+        h += '<div class="ticket-name">' + esc(e.nombre_comercial_sistema || e.nombre_sistema) + '</div>';
+        if (e.direccion_sistema) h += '<div class="tk-head-line">' + esc(e.direccion_sistema) + '</div>';
+        h += '<div class="tk-head-line">RNC: ' + esc(e.rnc_sistema) + '</div>';
+        if (e.numero_sistema) h += '<div class="tk-head-line">Tel.: ' + esc(e.numero_sistema) + '</div>';
+        h += '<div class="tk-estrellas">**************************</div>';
+        h += '<div class="tk-head-line tk-head-doc">' + esc(r.documento) + '</div>';
+        h += '<div class="tk-head-line">e-NCF: ' + esc(r.encf) + '</div>';
+        if (vence) h += '<div class="tk-head-line">Fecha Vencimiento: ' + esc(vence) + '</div>';
+        h += '<div class="tk-estrellas">**************************</div>';
+        h += '<div class="tk-head-line">Fecha Emisión: ' + esc(fecha) + '</div>';
+        if (c.rnc) {
+            if (c.nombre) h += '<div class="tk-head-line">Razón Social Cliente: ' + esc(c.nombre) + '</div>';
+            h += '<div class="tk-head-line">RNC Cliente: ' + esc(c.rnc) + '</div>';
+        }
+        h += '<div class="tk-head-line">Forma de pago: ' + esc(cobro) + '</div></div>';
+        h += '<div class="ticket-separator"></div><div>';
+        var bruto = 0, descT = 0;
+        (r.lineas || []).forEach(function (l) {
+            var b = rd(l.cantidad * l.precio), d = rd(l.cantidad * l.precio * l.descuento / 100), neto = rd(b - d);
+            bruto += b; descT += d;
+            var envio = /envio|shipping|delivery|entrega|flete/.test(sinAcentos(l.nombre));
+            var pct = envio ? 0 : Number(l.itebis) || 0;
+            var imp = rd(rd(neto * (1 + pct / 100)) - neto);
+            h += '<div class="ticket-item"><div class="ticket-item-name">' + esc(l.nombre) + '</div>'
+                + '<div class="ticket-item-details"><span>' + l.cantidad + ' x RD$' + m(l.precio) + '</span><span class="ticket-item-price">RD$' + m(neto) + '</span></div>';
+            if (d > 0.0001) h += '<div class="ticket-item-details sub"><span>Desc (' + m(l.descuento) + '%):</span><span class="ticket-item-price">-RD$' + m(d) + '</span></div>';
+            h += pct > 0.0001
+                ? '<div class="ticket-item-details sub"><span>ITBIS (' + m(pct) + '%):</span><span class="ticket-item-price">RD$' + m(imp) + '</span></div>'
+                : '<div class="ticket-item-details sub"><span>ITBIS:</span><span class="ticket-item-price">E</span></div>';
+            h += '</div>';
+        });
+        h += '</div><div class="ticket-separator"></div><div>';
+        var fila = function (k, v) { return '<div class="ticket-total-row"><span>' + k + '</span><span>' + v + '</span></div>'; };
+        if (descT > 0.0001) { h += fila('Subtotal artículos:', 'RD$' + m(bruto)) + fila('Descuento productos:', '-RD$' + m(descT)); }
+        if (t.gravado > 0.0001) h += fila('Subtotal gravado:', 'RD$' + m(t.gravado));
+        if (t.exento > 0.0001) h += fila('Subtotal exento:', 'RD$' + m(t.exento));
+        if (t.itbis > 0.0001) h += fila('Total ITBIS:', 'RD$' + m(t.itbis));
+        h += '<div class="ticket-total-row ticket-grand-total"><span>TOTAL:</span><span>RD$' + m(t.total) + '</span></div>';
+        if (r.cobro === 'efectivo' && r.recibido > 0) h += fila('Recibido:', 'RD$' + m(r.recibido)) + fila('Devuelta:', 'RD$' + m(r.devuelta));
+        h += '</div><div class="ticket-separator"></div>';
+        h += '<div class="ticket-thanks">¡Gracias por su compra!</div>';
+        if (r.usuario) h += '<div class="ticket-attended">Lo atendió: ' + esc(r.usuario) + '</div>';
+        h += '<div class="ticket-separator"></div>';
+        h += '<div class="ticket-qr-footer"><div class="ticket-qr">' + (r.qr_svg || '') + '</div>'
+            + '<div class="ticket-qr-sec">Código de Seguridad: ' + esc(r.codigo_seguridad) + '</div>'
+            + '<div class="ticket-qr-sec">Fecha Firma: ' + esc(r.fecha_hora_firma) + '</div>'
+            + '<div class="ticket-contingencia">e-CF emitido en modalidad de Contingencia, el cual podrá ser consultado para su validez fiscal, a partir de las setenta y dos (72) horas.</div></div>';
+        $('ticket').innerHTML = h;
+    }
+
+    $('imprimir').onclick = function () {
+        if (esMac) invocar('imprimir').catch(function () { window.print(); }); else window.print();
+    };
+    $('nueva').onclick = function () {
+        carrito = []; cliente = null; ultimo = null;
+        $('cNuevo').hidden = true; $('cNombre').value = ''; $('cRnc').value = ''; $('recibido').value = '';
+        $('cElegido').textContent = 'Consumidor final'; $('cQuitar').hidden = true;
+        $('hecho').hidden = true; $('venta').hidden = false;
+        pintarCarrito();
+        $('q').value = ''; pintarProductos(); $('q').focus();
+    };
+})();
+</script>
+</body>
+</html>
