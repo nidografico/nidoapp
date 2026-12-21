@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIN para firmar</title>
+<!-- 20-dic-2026 (F3-04): ventana LOCAL donde se escribe el PIN (src-tauri/src/pin.rs). La abre la app cuando el panel
+     pide una firma y no hay autorización vigente. El panel nunca ve el PIN. -->
+<style>
+:root { --tinta: #101828; --sub: #667085; --linea: #e4e7ec; --fondo: #f7f8fa; --mal: #b42318; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--fondo); color: var(--tinta); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; display: grid; place-items: center; }
+.c { width: 100%; max-width: 320px; padding: 24px; display: grid; gap: 14px; text-align: center; }
+.ico { width: 48px; height: 48px; margin: 0 auto; border-radius: 14px; background: var(--tinta); color: #fff; display: grid; place-items: center; font-size: 22px; }
+h1 { margin: 0; font-size: 18px; }
+p { margin: 0; color: var(--sub); font-size: 13px; line-height: 1.45; }
+input { font: inherit; font-size: 22px; letter-spacing: .4em; text-align: center; padding: 12px; border: 1px solid var(--linea); border-radius: 12px; background: #fff; color: inherit; width: 100%; }
+button { border: 1px solid var(--tinta); background: var(--tinta); color: #fff; border-radius: 12px; padding: 12px; font: inherit; font-weight: 700; cursor: pointer; }
+button.sec { background: transparent; color: var(--tinta); border-color: var(--linea); font-weight: 600; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.mal { color: var(--mal); font-size: 13px; min-height: 18px; }
+@media (prefers-color-scheme: dark) {
+  :root { --tinta: #f2f4f7; --sub: #98a2b3; --linea: #344054; --fondo: #0c111d; }
+  .ico, button { background: #f2f4f7; color: #101828; }
+  button.sec { background: transparent; color: var(--tinta); }
+  input { background: #101828; }
+}
+</style>
+</head>
+<body>
+<form class="c" id="f" autocomplete="off">
+    <div class="ico">🔑</div>
+    <h1>PIN para firmar</h1>
+    <p>AsistorApp pidió firmar un documento con tu certificado. Escribe tu PIN: la firma queda autorizada por 1 hora.</p>
+    <input type="password" id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="12" autofocus aria-label="PIN">
+    <div class="mal" id="msg"></div>
+    <button type="submit" id="ok">Autorizar</button>
+    <button type="button" class="sec" id="no">No autorizar</button>
+    <p>¿Olvidaste el PIN? Vuelve a cargar el certificado en «Certificado» y elige uno nuevo.</p>
+</form>
+<script>
+(function () {
+    var invocar = function (c, a) { return window.__TAURI_INTERNALS__.invoke(c, a || {}); };
+    var $ = function (id) { return document.getElementById(id); };
+    function bloqueo(seg) {
+        if (seg > 0) { $('ok').disabled = true; $('msg').textContent = 'Demasiados intentos. Espera ' + Math.ceil(seg / 60) + ' min.'; }
+    }
+    invocar('pin_estado').then(function (e) { bloqueo(e.bloqueado_seg || 0); });
+    $('f').onsubmit = function (ev) {
+        ev.preventDefault();
+        $('ok').disabled = true; $('msg').textContent = '';
+        invocar('pin_verificar', { pin: $('pin').value }).catch(function (err) {
+            $('pin').value = ''; $('pin').focus();
+            $('msg').textContent = String(err && err.message || err);
+            return invocar('pin_estado').then(function (e) { $('ok').disabled = false; bloqueo(e.bloqueado_seg || 0); });
+        });
+    };
+    $('no').onclick = function () { invocar('cerrar_pin'); };
+})();
+</script>
+</body>
+</html>
