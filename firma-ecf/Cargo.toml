@@ -1,0 +1,23 @@
+[package]
+name = "firma-ecf"
+version = "0.1.0"
+description = "Firma XMLDSig de e-CF (DGII) idéntica a la del motor PHP de AsistorApp"
+edition = "2021"
+publish = false
+
+[dependencies]
+roxmltree = "0.20"
+rsa = { version = "0.9", features = ["sha2"] }
+sha2 = "0.10"
+base64 = "0.22"
+x509-cert = "0.2"
+p12-keystore = "0.4.3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "2.11", features = ["OSX_10_15"] }
+security-framework-sys = { version = "2.11", features = ["OSX_10_15"] }
+core-foundation = "0.9"
+sha1 = "0.10"
