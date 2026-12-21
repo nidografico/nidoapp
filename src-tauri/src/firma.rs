@@ -81,7 +81,7 @@ fn huella_en_uso(g: &Value, huella: &str, salvo: &str) -> bool {
     certs(g).iter().any(|(rnc, e)| rnc != salvo && e.get("huella").and_then(|v| v.as_str()) == Some(huella))
 }
 
-fn huella_de(app: &AppHandle, rnc: &str) -> Option<String> {
+pub(crate) fn huella_de(app: &AppHandle, rnc: &str) -> Option<String> {
     certs(&guardado(app)).get(rnc).and_then(|e| e.get("huella")).and_then(|v| v.as_str()).filter(|h| h.len() == 40).map(String::from)
 }
 
@@ -359,6 +359,7 @@ pub fn cert_importar(app: AppHandle, window: tauri::WebviewWindow, p12_b64: Stri
     escribir_guardado(&app, &g)?;
     // Quien acaba de cargar el certificado con su contraseña y su PIN queda autorizado por 1 hora.
     crate::pin::autorizar_ahora();
+    crate::offline::al_verificar_pin(&app, &pin); // F9-02: abre (o cifra con este PIN) la copia local
     cert_ventana(app, window)
 }
 
