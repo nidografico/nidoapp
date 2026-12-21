@@ -4,15 +4,38 @@
 // - Cargar y quitar el certificado: SOLO desde la ventana local «certificado» (ui/certificado.html). El panel (servidor)
 //   no puede: esos comandos no están en su capacidad (escritorio-helper.php) y además aquí se revisa la ventana.
 // - Firmar: el panel sí puede pedirlo, pero solo documentos de la DGII (raíces de RAICES). Cada firma queda en
-//   firmas.log (fecha, raíz, e-NCF, huella SHA-256 del resultado y página que la pidió). El PIN llega en otra fase.
+//   firmas.log (fecha, raíz, e-NCF, huella SHA-256 del resultado y página que la pidió).
+// - Un certificado POR EMPRESA (20-dic-2026, pedido de Erick): certificado.json = { pin, certs: { "<RNC>": { huella,
+//   nombre } } }. Cada pedido del panel dice el RNC de la empresa (`empresa`) y se firma solo con el suyo; si esa empresa
+//   no tiene certificado en esta PC, no se firma. Un solo PIN para la app: para agregar otro certificado se pide el PIN
+//   actual (quien tenga el P12 de otra empresa no puede firmar con los demás). Los certificados cargados antes, sin
+//   empresa, se quitan y se vuelven a cargar.
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
+use std::sync::Mutex;
 use std::{fs, io::Write, path::PathBuf};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const RAICES: &[&str] = &["ECF", "SemillaModel", "ARECF", "ACECF", "ANECF", "RFCE"];
 const VENTANA: &str = "certificado";
+
+/// Empresa para la que se abrió la ventana «Certificado» (RNC, nombre). La pone el panel al pulsar «Administrar».
+static EMPRESA_VENTANA: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+/// RNC de 9 u 11 dígitos (se quitan guiones y espacios).
+pub(crate) fn rnc_valido(rnc: &str) -> Result<String, String> {
+    let d: String = rnc.chars().filter(|c| c.is_ascii_digit()).collect();
+    if matches!(d.len(), 9 | 11) && d.len() == rnc.chars().filter(|c| !matches!(c, '-' | ' ')).count() {
+        Ok(d)
+    } else {
+        Err("La empresa no tiene un RNC válido (9 u 11 dígitos). Regístralo en la configuración fiscal.".into())
+    }
+}
+
+fn empresa_ventana() -> Option<(String, String)> {
+    EMPRESA_VENTANA.lock().ok().and_then(|g| g.clone())
+}
 
 fn carpeta(app: &AppHandle) -> Result<PathBuf, String> {
     let d = app.path().app_config_dir().map_err(|e| e.to_string())?;
@@ -32,8 +55,40 @@ pub(crate) fn escribir_guardado(app: &AppHandle, v: &Value) -> Result<(), String
     fs::write(carpeta(app)?.join("certificado.json"), v.to_string()).map_err(|e| e.to_string())
 }
 
-fn huella_guardada(app: &AppHandle) -> Option<String> {
-    leer_guardado(app).get("huella").and_then(|v| v.as_str()).filter(|h| h.len() == 40).map(String::from)
+/// Lo guardado, sin certificados de la versión anterior (sin empresa): esos se quitan del sistema (decisión 20-dic-2026).
+fn guardado(app: &AppHandle) -> Value {
+    let mut g = leer_guardado(app);
+    if let Some(vieja) = g.get("huella").and_then(|v| v.as_str()).map(String::from) {
+        if !huella_en_uso(&g, &vieja, "") {
+            if let Ok(l) = abrir(&vieja) {
+                let _ = borrar(l);
+            }
+        }
+        if let Some(o) = g.as_object_mut() {
+            o.remove("huella");
+        }
+        let _ = escribir_guardado(app, &g);
+    }
+    g
+}
+
+fn certs(g: &Value) -> Map<String, Value> {
+    g.get("certs").and_then(|c| c.as_object()).cloned().unwrap_or_default()
+}
+
+/// ¿Otra empresa (distinta de `salvo`) usa este mismo certificado? (un delegado puede firmar por varios RNC)
+fn huella_en_uso(g: &Value, huella: &str, salvo: &str) -> bool {
+    certs(g).iter().any(|(rnc, e)| rnc != salvo && e.get("huella").and_then(|v| v.as_str()) == Some(huella))
+}
+
+fn huella_de(app: &AppHandle, rnc: &str) -> Option<String> {
+    certs(&guardado(app)).get(rnc).and_then(|e| e.get("huella")).and_then(|v| v.as_str()).filter(|h| h.len() == 40).map(String::from)
+}
+
+/// Huella del certificado de esa empresa, o el motivo por el que no se puede firmar.
+fn huella_exigida(app: &AppHandle, empresa: &str) -> Result<String, String> {
+    let rnc = rnc_valido(empresa)?;
+    huella_de(app, &rnc).ok_or_else(|| format!("La empresa con RNC {rnc} no tiene certificado en esta computadora. Cárgalo en «Certificado» desde esa empresa."))
 }
 
 /// Solo la ventana local «certificado» puede cargar o quitar el certificado.
@@ -84,16 +139,23 @@ fn datos_publicos(cert_b64: &str) -> Value {
     json!({ "sujeto": firma_ecf::x509::sujeto_cn(&der).unwrap_or_default(), "vence": firma_ecf::x509::vence(&der).unwrap_or_default() })
 }
 
+/// Abre la ventana «Certificado» para la empresa activa del panel (su RNC y nombre). Sin RNC válido, la ventana solo
+/// muestra los certificados guardados y no deja cargar.
 #[tauri::command]
-pub async fn abrir_certificado(app: AppHandle) -> Result<(), String> {
+pub async fn abrir_certificado(app: AppHandle, empresa: Option<String>, nombre: Option<String>) -> Result<(), String> {
+    let e = empresa.as_deref().and_then(|r| rnc_valido(r).ok()).map(|r| (r, nombre.unwrap_or_default().chars().take(120).collect::<String>()));
+    if let Ok(mut g) = EMPRESA_VENTANA.lock() {
+        *g = e;
+    }
     if let Some(w) = app.get_webview_window(VENTANA) {
+        let _ = w.eval("window.recargar && window.recargar()");
         let _ = w.unminimize();
         let _ = w.set_focus();
         return Ok(());
     }
     WebviewWindowBuilder::new(&app, VENTANA, WebviewUrl::App("certificado.html".into()))
         .title("Certificado digital en esta computadora")
-        .inner_size(520.0, 600.0)
+        .inner_size(540.0, 680.0)
         .min_inner_size(440.0, 480.0)
         .center()
         .build()
@@ -108,60 +170,138 @@ pub fn cerrar_certificado(app: AppHandle) {
     }
 }
 
-/// Lo que el panel y la pantalla pueden saber: si hay certificado y sus datos públicos. Nunca la llave.
-#[tauri::command]
-pub fn cert_estado(app: AppHandle) -> Value {
-    let Some(huella) = huella_guardada(&app) else {
-        return json!({ "tiene": false });
-    };
-    match abrir(&huella) {
+/// Datos públicos del certificado de esa huella (nunca la llave).
+fn estado_huella(huella: &str) -> Value {
+    match abrir(huella) {
         Ok(l) => {
             use firma_ecf::Firmante;
             let mut d = datos_publicos(&l.certificado_b64());
             d["tiene"] = json!(true);
             d["huella"] = json!(huella);
             d["exportable"] = json!(l.es_exportable());
-            d["pin"] = crate::pin::pin_estado(app.clone());
             d
         }
         Err(e) => json!({ "tiene": false, "error": format!("El certificado guardado ya no está en el sistema: {e}") }),
     }
 }
 
+/// Lo que el panel puede saber del certificado de UNA empresa (su RNC): si hay y sus datos públicos.
+#[tauri::command]
+pub fn cert_estado(app: AppHandle, empresa: Option<String>) -> Value {
+    let Some(rnc) = empresa.as_deref().and_then(|r| rnc_valido(r).ok()) else {
+        return json!({ "tiene": false, "error": "Falta el RNC de la empresa." });
+    };
+    let mut d = match huella_de(&app, &rnc) {
+        Some(h) => estado_huella(&h),
+        None => json!({ "tiene": false }),
+    };
+    d["rnc"] = json!(rnc);
+    d["pin"] = crate::pin::pin_estado(app.clone());
+    d
+}
+
+/// Todo lo que muestra la ventana local: la empresa para la que se abrió, su certificado y los de las demás empresas.
+#[tauri::command]
+pub fn cert_ventana(app: AppHandle, window: tauri::WebviewWindow) -> Result<Value, String> {
+    exigir_ventana_local(&window)?;
+    let g = guardado(&app);
+    let lista: Vec<Value> = certs(&g)
+        .iter()
+        .map(|(rnc, e)| {
+            let mut d = estado_huella(e.get("huella").and_then(|v| v.as_str()).unwrap_or(""));
+            d["rnc"] = json!(rnc);
+            d["nombre"] = e.get("nombre").cloned().unwrap_or(json!(""));
+            d
+        })
+        .collect();
+    let emp = empresa_ventana();
+    let actual = emp.as_ref().and_then(|(rnc, _)| lista.iter().find(|c| c["rnc"] == json!(rnc)).cloned());
+    Ok(json!({
+        "empresa": emp.map(|(rnc, nombre)| json!({ "rnc": rnc, "nombre": nombre })),
+        "actual": actual,
+        "certs": lista,
+        "pin": crate::pin::pin_estado(app.clone()),
+    }))
+}
+
+/// Quita del sistema un certificado si ninguna otra empresa lo usa.
+fn quitar_si_libre(g: &Value, huella: &str, salvo: &str) {
+    if !huella_en_uso(g, huella, salvo) {
+        if let Ok(l) = abrir(huella) {
+            let _ = borrar(l);
+        }
+    }
+}
+
+/// Carga el certificado de la empresa de la ventana. El primero crea el PIN de la app; los demás piden el PIN actual.
 #[tauri::command]
 pub fn cert_importar(app: AppHandle, window: tauri::WebviewWindow, p12_b64: String, clave: String, pin: String) -> Result<Value, String> {
     exigir_ventana_local(&window)?;
-    // El PIN es obligatorio y se revisa antes de tocar el almacén (decisión 20-dic-2026).
-    let registro_pin = crate::pin::nuevo_registro(&pin)?;
+    let (rnc, nombre) = empresa_ventana().ok_or("Abre «Administrar» desde la empresa a la que pertenece el certificado (con su RNC registrado).")?;
+    // El PIN se revisa antes de tocar el almacén (decisión 20-dic-2026).
+    let ya_hay_pin = guardado(&app).get("pin").is_some() && !certs(&guardado(&app)).is_empty();
+    let registro_pin = if ya_hay_pin {
+        crate::pin::verificar(&app, &pin)?;
+        None
+    } else {
+        Some(crate::pin::nuevo_registro(&pin)?)
+    };
     let p12 = B64.decode(p12_b64.trim()).map_err(|_| "El archivo no se pudo leer".to_string())?;
     let nueva = importar(&p12, &clave)?;
     if nueva.es_exportable() {
         let _ = borrar(nueva);
         return Err("El sistema dejó la llave exportable; no se guardó. Avísale a soporte.".into());
     }
-    // Si había otro certificado, se quita del sistema (la app usa uno solo).
     let huella = nueva.huella();
-    if let Some(vieja) = huella_guardada(&app).filter(|h| *h != huella) {
-        if let Ok(l) = abrir(&vieja) {
-            let _ = borrar(l);
-        }
+    let mut g = guardado(&app); // otra vez: verificar el PIN pudo anotar intentos
+    // Si esta empresa tenía otro certificado, se quita del sistema (salvo que otra empresa lo use).
+    if let Some(vieja) = certs(&g).get(&rnc).and_then(|e| e.get("huella")).and_then(|v| v.as_str()).filter(|h| *h != huella) {
+        quitar_si_libre(&g, vieja, &rnc);
     }
-    escribir_guardado(&app, &json!({ "huella": huella, "pin": registro_pin }))?;
+    let mut lista = certs(&g);
+    lista.insert(rnc.clone(), json!({ "huella": huella, "nombre": nombre }));
+    g["certs"] = Value::Object(lista);
+    if let Some(r) = registro_pin {
+        g["pin"] = r;
+    }
+    escribir_guardado(&app, &g)?;
     // Quien acaba de cargar el certificado con su contraseña y su PIN queda autorizado por 1 hora.
     crate::pin::autorizar_ahora();
-    Ok(cert_estado(app))
+    cert_ventana(app, window)
 }
 
+/// Quita el certificado de una empresa, o todos (y el PIN) con `todos`: así se empieza de nuevo si se olvidó el PIN.
 #[tauri::command]
-pub fn cert_borrar(app: AppHandle, window: tauri::WebviewWindow) -> Result<Value, String> {
+pub fn cert_borrar(app: AppHandle, window: tauri::WebviewWindow, empresa: Option<String>, todos: Option<bool>) -> Result<Value, String> {
     exigir_ventana_local(&window)?;
-    if let Some(h) = huella_guardada(&app) {
-        if let Ok(l) = abrir(&h) {
-            borrar(l)?;
+    let mut g = guardado(&app);
+    if todos.unwrap_or(false) {
+        for e in certs(&g).values() {
+            if let Some(h) = e.get("huella").and_then(|v| v.as_str()) {
+                if let Ok(l) = abrir(h) {
+                    let _ = borrar(l);
+                }
+            }
         }
+        let _ = fs::remove_file(carpeta(&app)?.join("certificado.json"));
+        crate::pin::pin_bloquear();
+        return cert_ventana(app, window);
     }
-    let _ = fs::remove_file(carpeta(&app)?.join("certificado.json"));
-    Ok(json!({ "tiene": false }))
+    let rnc = rnc_valido(empresa.as_deref().unwrap_or(""))?;
+    let mut lista = certs(&g);
+    if let Some(h) = lista.get(&rnc).and_then(|e| e.get("huella")).and_then(|v| v.as_str()).map(String::from) {
+        quitar_si_libre(&g, &h, &rnc);
+    }
+    lista.remove(&rnc);
+    if lista.is_empty() {
+        // Sin certificados no queda nada que proteger: el próximo crea su PIN.
+        let _ = fs::remove_file(carpeta(&app)?.join("certificado.json"));
+        crate::pin::pin_bloquear();
+    } else {
+        g["certs"] = Value::Object(lista);
+        escribir_guardado(&app, &g)?;
+    }
+    cert_ventana(app, window)
 }
 
 /// Firma un XML del portal de la DGII (postulación, declaración jurada) y lo guarda en Descargas. Solo desde la ventana
@@ -186,7 +326,8 @@ pub async fn cert_firmar_portal(app: AppHandle, window: tauri::WebviewWindow, no
         if doc.descendants().any(|n| n.has_tag_name((firma_ecf::NS_DSIG, "Signature"))) {
             return Err("El archivo ya está firmado.".into());
         }
-        let huella = huella_guardada(&app).ok_or("No hay certificado en esta computadora.")?;
+        let (rnc, _) = empresa_ventana().ok_or("Abre «Administrar» desde la empresa del certificado.")?;
+        let huella = huella_exigida(&app, &rnc)?;
         crate::pin::asegurar_autorizado(&app)?;
         let llave = abrir(&huella)?;
         let r = firma_ecf::firmar_documento(&xml, &llave, None).map_err(|e| e.to_string())?;
@@ -223,7 +364,7 @@ pub async fn cert_firmar_portal(app: AppHandle, window: tauri::WebviewWindow, no
 
 /// El documento debe llevar la firma del certificado de esta computadora (y no otro). Se compara el certificado del
 /// KeyInfo con el del almacén; la firma en sí la valida la DGII y el servidor.
-pub(crate) fn exigir_firmado_aqui(app: &AppHandle, xml: &str) -> Result<(), String> {
+pub(crate) fn exigir_firmado_aqui(app: &AppHandle, empresa: &str, xml: &str) -> Result<(), String> {
     use firma_ecf::Firmante;
     let raiz = raiz_de(xml)?;
     if !RAICES.contains(&raiz.as_str()) {
@@ -240,10 +381,10 @@ pub(crate) fn exigir_firmado_aqui(app: &AppHandle, xml: &str) -> Result<(), Stri
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect();
-    let huella = huella_guardada(app).ok_or("No hay certificado en esta computadora.")?;
+    let huella = huella_exigida(app, empresa)?;
     let propio = abrir(&huella)?.certificado_b64();
     if cert_doc.is_empty() || cert_doc != propio {
-        return Err("Ese documento no está firmado con el certificado de esta computadora: no se envía.".into());
+        return Err("Ese documento no está firmado con el certificado de esta empresa en esta computadora: no se envía.".into());
     }
     Ok(())
 }
@@ -276,9 +417,9 @@ fn anotar(app: &AppHandle, linea: Value) {
 /// `fecha_hora_firma`: «dd-mm-aaaa hh:mm:ss» para un e-CF (si falta, la hora actual de esta computadora); ninguna para la semilla.
 // async + hilo aparte: si falta el PIN, se espera a que lo escriban en su ventana sin trabar la app.
 #[tauri::command]
-pub async fn firmar_ecf(app: AppHandle, webview: tauri::Webview, xml: String, fecha_hora_firma: Option<String>) -> Result<Value, String> {
+pub async fn firmar_ecf(app: AppHandle, webview: tauri::Webview, empresa: String, xml: String, fecha_hora_firma: Option<String>) -> Result<Value, String> {
     let origen = webview.url().map(|u| u.origin().ascii_serialization()).unwrap_or_default();
-    let r = tauri::async_runtime::spawn_blocking(move || firmar_interno(&app, &xml, fecha_hora_firma, &origen))
+    let r = tauri::async_runtime::spawn_blocking(move || firmar_interno(&app, &empresa, &xml, fecha_hora_firma, &origen))
         .await
         .map_err(|e| e.to_string())??;
     Ok(json!({
@@ -298,13 +439,13 @@ pub(crate) struct Firmado {
 }
 
 /// Única puerta a la llave: revisa la raíz (RAICES), firma y anota en firmas.log. La usan firmar_ecf y dgii.rs.
-pub(crate) fn firmar_interno(app: &AppHandle, xml: &str, fecha_hora_firma: Option<String>, origen: &str) -> Result<Firmado, String> {
+pub(crate) fn firmar_interno(app: &AppHandle, empresa: &str, xml: &str, fecha_hora_firma: Option<String>, origen: &str) -> Result<Firmado, String> {
     let raiz = raiz_de(xml)?;
     if !RAICES.contains(&raiz.as_str()) {
         anotar(app, json!({ "fecha": ahora(), "rechazado": raiz, "origen": origen }));
         return Err(format!("La app solo firma documentos de la DGII (e-CF, semilla y acuses), no «{raiz}»."));
     }
-    let huella = huella_guardada(app).ok_or("No hay certificado en esta computadora. Cárgalo desde la pantalla «Certificado».")?;
+    let huella = huella_exigida(app, empresa)?;
     crate::pin::asegurar_autorizado(app)?;
     let llave = abrir(&huella)?;
     let fh = match (raiz.as_str(), fecha_hora_firma) {
@@ -319,6 +460,7 @@ pub(crate) fn firmar_interno(app: &AppHandle, xml: &str, fecha_hora_firma: Optio
             "fecha": ahora(),
             "raiz": raiz,
             "encf": encf_de(xml),
+            "empresa": empresa,
             "sha256": Sha256::digest(r.xml.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>(),
             "origen": origen,
         }),
@@ -329,4 +471,26 @@ pub(crate) fn firmar_interno(app: &AppHandle, xml: &str, fecha_hora_firma: Optio
 /// «dd-mm-aaaa hh:mm:ss» en la hora local de esta computadora (formato de FechaHoraFirma).
 fn ahora() -> String {
     chrono::Local::now().format("%d-%m-%Y %H:%M:%S").to_string()
+}
+
+#[cfg(test)]
+mod pruebas_empresas {
+    use super::*;
+
+    #[test]
+    fn rnc_de_9_u_11_digitos() {
+        assert_eq!(rnc_valido("131-12345-6").unwrap(), "131123456");
+        assert_eq!(rnc_valido("00112345678").unwrap(), "00112345678");
+        assert!(rnc_valido("").is_err());
+        assert!(rnc_valido("1234567890").is_err());
+        assert!(rnc_valido("13112345X").is_err());
+        assert!(rnc_valido("131/12345/6").is_err());
+    }
+
+    #[test]
+    fn certificado_compartido_no_se_borra() {
+        let g = json!({ "certs": { "131123456": { "huella": "A" }, "101000001": { "huella": "A" }, "130000002": { "huella": "B" } } });
+        assert!(huella_en_uso(&g, "A", "131123456"), "otra empresa usa A");
+        assert!(!huella_en_uso(&g, "B", "130000002"), "B solo es de una empresa");
+    }
 }
