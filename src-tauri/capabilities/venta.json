@@ -10,6 +10,8 @@
         "allow-offline-empresas",
         "allow-offline-venta-datos",
         "allow-offline-emitir",
+        "allow-offline-usuario-entrar",
+        "allow-offline-usuario-salir",
         "allow-cerrar-venta-offline",
         "allow-imprimir",
         "allow-pin-estado"
