@@ -7,6 +7,12 @@
     // android: true en la app de teléfono.
     var android = /Android/i.test(navigator.userAgent);
     window.NIDO_APP = { version: '__VERSION__', mac: !android && navigator.userAgent.indexOf('Mac') !== -1, android: android, config: android ? 0 : 2 };
+    // 20-dic-2026 (decisión de Erick): el servidor sabe que la página está dentro de la app de PC (la certificación DGII
+    // solo se abrirá desde aquí). Va en una cookie porque el servidor no ve window.NIDO_APP.
+    try {
+        document.cookie = 'nido_app=' + (android ? 'movil' : 'escritorio') + '; path=/; max-age=31536000; SameSite=Lax'
+            + (location.protocol === 'https:' ? '; Secure' : '');
+    } catch (e) {}
     function invocar(cmd, args) {
         try { return window.__TAURI_INTERNALS__.invoke(cmd, args || {}); } catch (e) { return Promise.reject(e); }
     }
