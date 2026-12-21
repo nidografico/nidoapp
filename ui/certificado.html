@@ -6,7 +6,8 @@
 <title>Certificado digital en esta computadora</title>
 <!-- 20-dic-2026 (F2): pantalla LOCAL de la app para cargar o quitar el certificado (src-tauri/src/firma.rs).
      El archivo P12 y su contraseña no salen de esta computadora: van directo al almacén del sistema como no exportables.
-     El panel del servidor no puede usar cert_importar ni cert_borrar (solo esta ventana). -->
+     El panel del servidor no puede usar cert_importar ni cert_borrar (solo esta ventana).
+     Un certificado por empresa (RNC): la ventana se abre para la empresa activa del panel («Administrar»). -->
 <style>
 :root { --tinta: #101828; --sub: #667085; --linea: #e4e7ec; --suave: #f2f4f7; --fondo: #f7f8fa; --ok: #067647; --mal: #b42318; }
 * { box-sizing: border-box; }
@@ -36,6 +37,11 @@ button.peligro { color: var(--mal); }
 .estado { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .estado::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #d0d5dd; }
 .estado.si::before { background: var(--ok); }
+.fila { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--linea); }
+.fila:first-child { border-top: 0; }
+.fila > div { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.fila span { color: var(--sub); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fila button { padding: 7px 10px; }
 @media (prefers-color-scheme: dark) {
   :root { --tinta: #f2f4f7; --sub: #98a2b3; --linea: #344054; --suave: #1d2939; --fondo: #0c111d; }
   section, button, input[type=file], input[type=password] { background: #101828; color: var(--tinta); }
@@ -50,16 +56,17 @@ button.peligro { color: var(--mal); }
         <div class="ico">🔐</div>
         <div>
             <h1>Certificado digital</h1>
-            <p>Se guarda solo en esta computadora. AsistorApp no lo recibe.</p>
+            <p>Se guarda solo en esta computadora, uno por empresa. AsistorApp no lo recibe.</p>
         </div>
     </header>
 
     <section>
-        <h2>Certificado actual</h2>
+        <h2 id="empresa">Empresa</h2>
         <div id="actual"><span class="estado">Revisando…</span></div>
+        <div><button type="button" class="peligro" id="quitar" hidden>Quitar el certificado de esta empresa</button></div>
     </section>
 
-    <section>
+    <section id="secCarga">
         <h2 id="tituloCarga">Cargar certificado</h2>
         <label>Archivo del certificado (.p12 o .pfx)
             <input type="file" id="archivo" accept=".p12,.pfx,application/x-pkcs12">
@@ -67,28 +74,34 @@ button.peligro { color: var(--mal); }
         <label>Contraseña del certificado
             <input type="password" id="clave" autocomplete="off">
         </label>
-        <label>PIN para firmar (6 dígitos o más)
+        <label><span id="pinTxt">PIN para firmar (6 dígitos o más)</span>
             <input type="password" id="pin" inputmode="numeric" autocomplete="new-password">
         </label>
-        <label>Repite el PIN
+        <label id="pin2Lbl">Repite el PIN
             <input type="password" id="pin2" inputmode="numeric" autocomplete="new-password">
         </label>
-        <p class="nota">La app te pedirá este PIN antes de firmar; vale 1 hora. Si lo olvidas, vuelve a cargar el certificado. El sistema guarda el certificado de forma que la llave privada no se puede copiar. Si cargas otro, el anterior se quita.</p>
-        <div><button type="button" class="pri" id="cargar">Guardar en esta computadora</button></div>
+        <p class="nota" id="notaPin">La app te pedirá este PIN antes de firmar; vale 1 hora y sirve para todas las empresas de esta computadora. El sistema guarda el certificado de forma que la llave privada no se puede copiar.</p>
+        <div><button type="button" class="pri" id="cargar">Guardar para esta empresa</button></div>
     </section>
 
-    <section>
+    <section id="secPortal">
         <h2>Firmar archivo del portal de la DGII</h2>
-        <p class="nota">Para la postulación o la declaración jurada: elige el XML que bajaste del portal. Se guarda firmado en tu carpeta Descargas para subirlo al portal. Los comprobantes no se firman aquí.</p>
+        <p class="nota">Para la postulación o la declaración jurada: elige el XML que bajaste del portal. Se firma con el certificado de esta empresa y se guarda en tu carpeta Descargas para subirlo al portal. Los comprobantes no se firman aquí.</p>
         <label>Archivo XML del portal
             <input type="file" id="portal" accept=".xml,text/xml,application/xml">
         </label>
         <div><button type="button" id="firmarPortal">Firmar y guardar</button></div>
     </section>
 
+    <section id="secOtras" hidden>
+        <h2>Certificados en esta computadora</h2>
+        <div id="otras"></div>
+        <p class="nota">¿Olvidaste el PIN? Quita todos los certificados y vuelve a cargarlos: el primero crea un PIN nuevo.</p>
+        <div><button type="button" class="peligro" id="quitarTodos">Quitar todos</button></div>
+    </section>
+
     <div class="msg" id="msg" hidden></div>
     <div class="pie">
-        <button type="button" class="peligro" id="quitar" hidden>Quitar certificado</button>
         <span></span>
         <button type="button" id="cerrar">Listo</button>
     </div>
@@ -99,21 +112,42 @@ button.peligro { color: var(--mal); }
     var $ = function (id) { return document.getElementById(id); };
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
     function aviso(txt, bien) { $('msg').hidden = !txt; $('msg').className = 'msg ' + (bien ? 'bien' : 'mal'); $('msg').textContent = txt || ''; }
-    function pintar(e) {
-        if (e && e.tiene) {
+    function fallo(err) { aviso(String(err && err.message || err), false); }
+    var datos = null;
+    function pinCreado() { return !!(datos && datos.pin && datos.pin.tiene_pin && datos.certs && datos.certs.length); }
+    function pintar(d) {
+        datos = d;
+        var emp = d && d.empresa, e = d && d.actual;
+        $('empresa').textContent = emp ? (emp.nombre || 'Empresa') + ' · RNC ' + emp.rnc : 'Sin empresa';
+        $('secCarga').hidden = !emp; $('secPortal').hidden = !(e && e.tiene);
+        if (!emp) {
+            $('actual').innerHTML = '<p class="nota">Abre esta ventana con «Administrar» desde la empresa a la que pertenece el certificado (Certificación e-CF). La empresa debe tener su RNC registrado.</p>';
+        } else if (e && e.tiene) {
             $('actual').innerHTML = '<span class="estado si">Listo para firmar</span><dl style="margin-top:10px">'
                 + '<dt>Titular</dt><dd>' + esc(e.sujeto) + '</dd>'
                 + '<dt>Vence</dt><dd>' + esc(e.vence) + '</dd>'
                 + '<dt>Huella</dt><dd>' + esc(e.huella) + '</dd>'
-                + '<dt>Firma</dt><dd>' + (e.pin && e.pin.autorizado_min ? 'autorizada ' + e.pin.autorizado_min + ' min más' : 'pide el PIN') + '</dd></dl>';
-            $('tituloCarga').textContent = 'Cambiar certificado';
-            $('quitar').hidden = false;
+                + '<dt>Firma</dt><dd>' + (d.pin && d.pin.autorizado_min ? 'autorizada ' + d.pin.autorizado_min + ' min más' : 'pide el PIN') + '</dd></dl>';
         } else {
-            $('actual').innerHTML = '<span class="estado">Sin certificado</span>' + (e && e.error ? '<p class="nota" style="margin-top:8px">' + esc(e.error) + '</p>' : '');
-            $('tituloCarga').textContent = 'Cargar certificado';
-            $('quitar').hidden = true;
+            $('actual').innerHTML = '<span class="estado">Sin certificado para esta empresa</span>' + (e && e.error ? '<p class="nota" style="margin-top:8px">' + esc(e.error) + '</p>' : '');
         }
+        $('quitar').hidden = !(emp && e);
+        $('tituloCarga').textContent = e && e.tiene ? 'Cambiar el certificado de esta empresa' : 'Cargar certificado';
+        var conPin = pinCreado();
+        $('pinTxt').textContent = conPin ? 'PIN de la app (el que ya usas para firmar)' : 'PIN para firmar (6 dígitos o más)';
+        $('pin').autocomplete = conPin ? 'current-password' : 'new-password';
+        $('pin2Lbl').hidden = conPin;
+        $('notaPin').hidden = conPin;
+        var lista = (d && d.certs) || [];
+        $('secOtras').hidden = !lista.length;
+        $('otras').innerHTML = lista.map(function (c) {
+            return '<div class="fila"><div><strong>' + esc(c.nombre || 'Empresa') + '</strong><span>RNC ' + esc(c.rnc) + ' · '
+                + (c.tiene ? esc(c.sujeto) + ' · vence ' + esc(c.vence) : esc(c.error || 'no disponible')) + '</span></div>'
+                + '<button type="button" class="peligro" data-rnc="' + esc(c.rnc) + '">Quitar</button></div>';
+        }).join('');
     }
+    function recargar() { return invocar('cert_ventana').then(pintar).catch(fallo); }
+    window.recargar = function () { aviso(''); recargar(); };
     function leerBase64(archivo) {
         return new Promise(function (ok, mal) {
             var r = new FileReader();
@@ -122,19 +156,21 @@ button.peligro { color: var(--mal); }
             r.readAsDataURL(archivo);
         });
     }
+    function quitar(rnc, nombre) {
+        if (!confirm('¿Quitar el certificado de ' + (nombre || 'esta empresa') + ' (RNC ' + rnc + ') de esta computadora? No se podrá firmar para ella hasta cargarlo de nuevo.')) return;
+        invocar('cert_borrar', { empresa: rnc }).then(function (d) { pintar(d); aviso('Certificado quitado.', true); }).catch(fallo);
+    }
     $('cargar').onclick = function () {
         var f = $('archivo').files[0];
         if (!f) { aviso('Elige el archivo del certificado.', false); return; }
-        if ($('pin').value !== $('pin2').value) { aviso('Los dos PIN no son iguales.', false); return; }
+        if (!pinCreado() && $('pin').value !== $('pin2').value) { aviso('Los dos PIN no son iguales.', false); return; }
         $('cargar').disabled = true; aviso('Guardando…', true);
         leerBase64(f).then(function (b64) {
             return invocar('cert_importar', { p12B64: b64, clave: $('clave').value, pin: $('pin').value });
-        }).then(function (e) {
-            $('clave').value = ''; $('archivo').value = '';
-            pintar(e); aviso('Certificado guardado en esta computadora.', true);
-        }).catch(function (err) {
-            aviso(String(err && err.message || err), false);
-        }).finally(function () { $('cargar').disabled = false; $('clave').value = ''; $('pin').value = ''; $('pin2').value = ''; });
+        }).then(function (d) {
+            $('archivo').value = '';
+            pintar(d); aviso('Certificado guardado para esta empresa.', true);
+        }).catch(fallo).finally(function () { $('cargar').disabled = false; $('clave').value = ''; $('pin').value = ''; $('pin2').value = ''; });
     };
     $('firmarPortal').onclick = function () {
         var f = $('portal').files[0];
@@ -145,17 +181,21 @@ button.peligro { color: var(--mal); }
         }).then(function (r) {
             $('portal').value = '';
             aviso('Firmado y guardado en ' + r.ruta + '. Súbelo al portal de la DGII.', true);
-        }).catch(function (err) {
-            aviso(String(err && err.message || err), false);
-        }).finally(function () { $('firmarPortal').disabled = false; });
+        }).catch(fallo).finally(function () { $('firmarPortal').disabled = false; });
     };
-    $('quitar').onclick = function () {
-        if (!confirm('¿Quitar el certificado de esta computadora? No se podrá firmar hasta cargarlo de nuevo.')) return;
-        invocar('cert_borrar').then(function (e) { pintar(e); aviso('Certificado quitado.', true); })
-            .catch(function (err) { aviso(String(err && err.message || err), false); });
+    $('quitar').onclick = function () { if (datos && datos.empresa) quitar(datos.empresa.rnc, datos.empresa.nombre); };
+    $('otras').onclick = function (ev) {
+        var b = ev.target.closest('button[data-rnc]');
+        if (!b) return;
+        var c = ((datos && datos.certs) || []).find(function (x) { return x.rnc === b.getAttribute('data-rnc'); });
+        quitar(b.getAttribute('data-rnc'), c && c.nombre);
+    };
+    $('quitarTodos').onclick = function () {
+        if (!confirm('¿Quitar TODOS los certificados de esta computadora y el PIN? Tendrás que volver a cargar cada uno.')) return;
+        invocar('cert_borrar', { todos: true }).then(function (d) { pintar(d); aviso('Se quitaron todos los certificados.', true); }).catch(fallo);
     };
     $('cerrar').onclick = function () { invocar('cerrar_certificado'); };
-    invocar('cert_estado').then(pintar).catch(function (err) { aviso(String(err), false); });
+    recargar();
 })();
 </script>
 </body>
