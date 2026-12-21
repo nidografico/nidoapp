@@ -24,6 +24,8 @@ const MAX_COPIA: usize = 25 * 1024 * 1024;
 
 /// Llaves privadas abiertas en esta sesión, por RNC (se borran al quitar la autorización del PIN).
 static ABIERTAS: Mutex<Option<HashMap<String, [u8; 32]>>> = Mutex::new(None);
+/// F9-08: quién está vendiendo en la ventana de venta, por RNC: (id, nombre). Se borra al bloquear la app o con «Cambiar usuario».
+static VENDEDOR: Mutex<Option<HashMap<String, (i64, String)>>> = Mutex::new(None);
 
 // ---------- Núcleo (sin Tauri: lo usan las pruebas) ----------
 
@@ -68,7 +70,8 @@ pub(crate) fn abrir_base(ruta: &Path) -> Result<Connection, String> {
              hasta INTEGER NOT NULL, vence TEXT NOT NULL DEFAULT '', usado_hasta INTEGER NOT NULL,
              estado TEXT NOT NULL DEFAULT 'activo');
          CREATE TABLE IF NOT EXISTS venta (id INTEGER PRIMARY KEY AUTOINCREMENT, encf TEXT NOT NULL UNIQUE,
-             creada TEXT NOT NULL, sobre BLOB NOT NULL, subida INTEGER NOT NULL DEFAULT 0);",
+             creada TEXT NOT NULL, sobre BLOB NOT NULL, subida INTEGER NOT NULL DEFAULT 0);
+         CREATE TABLE IF NOT EXISTS tomado (encf TEXT PRIMARY KEY, bloque INTEGER NOT NULL, en INTEGER NOT NULL);",
     )
     .map_err(|e| format!("No se pudo preparar la copia local: {e}"))?;
     Ok(c)
@@ -280,8 +283,50 @@ pub(crate) fn tomar_encf(c: &Connection, prefijo: &str) -> Result<(String, Strin
         return Err(format!("No quedan e-NCF {prefijo} reservados en esta computadora. Conéctate a internet para recibir más."));
     };
     tx.execute("UPDATE bloque SET usado_hasta = ?1 WHERE id = ?2", params![n, id]).map_err(|e| e.to_string())?;
+    // F9-06: queda anotado hasta que la venta se guarde; si se corta antes, se informa para anularlo
+    let encf = formatear_encf(prefijo, n);
+    tx.execute("INSERT OR REPLACE INTO tomado (encf, bloque, en) VALUES (?1, ?2, ?3)", params![encf, id, chrono::Utc::now().timestamp()])
+        .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
-    Ok((formatear_encf(prefijo, n), vence))
+    Ok((encf, vence))
+}
+
+/// F9-06: la venta no se terminó (falló la firma o al guardar): si nadie tomó un número después, se devuelve y lo usa la
+/// siguiente venta. Si no se puede devolver, queda en «tomado» y se informa para anularlo.
+pub(crate) fn devolver_encf(c: &Connection, encf: &str) -> bool {
+    let Some(n) = encf.get(3..).and_then(|s| s.parse::<i64>().ok()) else { return false };
+    let Ok(tx) = c.unchecked_transaction() else { return false };
+    let bloque: Option<i64> = tx.query_row("SELECT bloque FROM tomado WHERE encf = ?1", [encf], |r| r.get(0)).optional().ok().flatten();
+    let Some(bloque) = bloque else { return false };
+    let devuelto = tx
+        .execute("UPDATE bloque SET usado_hasta = ?1 - 1 WHERE id = ?2 AND usado_hasta = ?1 AND estado = 'activo'", params![n, bloque])
+        .unwrap_or(0)
+        == 1;
+    if devuelto {
+        let _ = tx.execute("DELETE FROM tomado WHERE encf = ?1", [encf]);
+    }
+    tx.commit().is_ok() && devuelto
+}
+
+/// Cuánto espera un número tomado antes de darse por perdido (la venta puede estar firmándose en ese momento).
+const TOMADO_ESPERA_SEG: i64 = 120;
+
+/// F9-06: e-NCF tomados que no terminaron en venta, para el servidor: [{encf}].
+pub(crate) fn perdidos(c: &Connection, ahora: i64) -> Vec<Value> {
+    let Ok(mut st) = c.prepare("SELECT encf FROM tomado WHERE en <= ?1 AND encf NOT IN (SELECT encf FROM venta) ORDER BY encf LIMIT 200") else {
+        return vec![];
+    };
+    st.query_map([ahora - TOMADO_ESPERA_SEG], |r| r.get::<_, String>(0))
+        .map(|f| f.flatten().map(|e| json!({ "encf": e })).collect())
+        .unwrap_or_default()
+}
+
+/// El servidor ya los tiene para anular: no se vuelven a mandar.
+pub(crate) fn perdidos_recibidos(c: &Connection, encfs: &[String]) -> Result<(), String> {
+    for e in encfs {
+        c.execute("DELETE FROM tomado WHERE encf = ?1", [e]).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 // ---------- F9-04: emitir una venta sin conexión ----------
@@ -407,8 +452,12 @@ pub(crate) fn emitir_nucleo(
     let (encf_previo, vence_previo) = ver_encf(c, prefijo).ok_or_else(|| format!("No quedan e-NCF {prefijo} reservados en esta computadora. Conéctate a internet para recibir más."))?;
     armar_con(&encf_previo, &vence_previo)?;
     let (encf, vence) = tomar_encf(c, prefijo)?;
-    let (xml, t, venta) = armar_con(&encf, &vence)?;
-    let (firmado, codigo) = firmar(&xml)?;
+    // F9-06: si algo falla desde aquí hasta guardar, el número se devuelve (o queda para anular si ya no se puede)
+    let devolver = |_: &String| {
+        devolver_encf(c, &encf);
+    };
+    let (xml, t, venta) = armar_con(&encf, &vence).inspect_err(devolver)?;
+    let (firmado, codigo) = firmar(&xml).inspect_err(devolver)?;
     let fecha_dgii = format!("{}-{}-{}", &fecha[8..10], &fecha[5..7], &fecha[0..4]);
     let qr = url_qr(copia, &encf, &rnc, &fecha_dgii, t.total, fecha_hora_firma, &codigo);
     let recibido = pedido.get("recibido").and_then(|v| v.as_f64()).unwrap_or(0.0);
@@ -427,13 +476,14 @@ pub(crate) fn emitir_nucleo(
         "recibido": recibido,
         "devuelta": devuelta,
         "usuario": pedido.get("usuario").cloned().unwrap_or(Value::from("")),
+        "usuario_id": pedido.get("usuario_id").cloned().unwrap_or(Value::from(0)),
         "totales": { "gravado": t.gravado, "exento": t.exento, "itbis": t.itbis, "itbis18": t.itbis18, "itbis16": t.itbis16, "total": t.total },
         "empresa": empresa,
     });
     // Se guarda cifrado con lo firmado; se sube a la DGII y al servidor al volver la conexión (F9-05)
     let mut guardado = resultado.clone();
     guardado["xml_firmado"] = Value::from(firmado);
-    guardar_venta(c, &encf, &guardado)?;
+    guardar_venta(c, &encf, &guardado).inspect_err(devolver)?;
     Ok(resultado)
 }
 
@@ -442,9 +492,11 @@ pub(crate) fn guardar_venta(c: &Connection, encf: &str, datos: &Value) -> Result
     let sobre = PublicKey::from(publica)
         .seal(&mut crypto_box::aead::OsRng, &serde_json::to_vec(datos).map_err(|e| e.to_string())?)
         .map_err(|_| "No se pudo cifrar la venta".to_string())?;
-    c.execute("INSERT INTO venta (encf, creada, sobre) VALUES (?1, ?2, ?3)", params![encf, chrono::Local::now().to_rfc3339(), sobre])
+    let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute("INSERT INTO venta (encf, creada, sobre) VALUES (?1, ?2, ?3)", params![encf, chrono::Local::now().to_rfc3339(), sobre])
         .map_err(|e| format!("No se pudo guardar la venta: {e}"))?;
-    Ok(())
+    tx.execute("DELETE FROM tomado WHERE encf = ?1", [encf]).map_err(|e| e.to_string())?; // F9-06: ya tiene su venta
+    tx.commit().map_err(|e| format!("No se pudo guardar la venta: {e}"))
 }
 
 pub(crate) fn ventas_pendientes(c: &Connection) -> i64 {
@@ -503,6 +555,94 @@ pub(crate) fn retirar_copia(ruta: &Path) -> Result<(bool, i64), String> {
     Ok((true, 0))
 }
 
+// ---------- F9-08 (21-dic-2026): entrada con el PIN de venta de cada usuario ----------
+// La copia trae «usuarios»: [{id, nombre, sal, iter, huella}] (huella = PBKDF2-SHA256 del PIN, igual que
+// offline_pin_huella en sistema/offline-helper.php). 5 fallos seguidos: espera de 5 minutos que se dobla con cada fallo
+// más (hasta 1 hora); los fallos se le cuentan al servidor para avisar al administrador.
+
+const PIN_FALLOS_MAX: i64 = 5;
+const PIN_ESPERA_SEG: i64 = 300;
+const PIN_ESPERA_MAX_SEG: i64 = 3600;
+
+fn hex_a_bytes(s: &str) -> Option<Vec<u8>> {
+    if !s.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+}
+
+fn bytes_a_hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Huella del PIN de venta (hex), como la calcula el servidor.
+pub(crate) fn huella_pin_venta(pin: &str, sal_hex: &str, iter: u32) -> Option<String> {
+    let sal = hex_a_bytes(sal_hex)?;
+    Some(bytes_a_hex(&derivar(pin, &sal, iter)))
+}
+
+fn iguales(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Lista para la pantalla (sin huellas). None: copia de antes del PIN de venta.
+pub(crate) fn usuarios_publicos(copia: &Value) -> Option<Vec<Value>> {
+    copia.get("usuarios").and_then(|v| v.as_array()).map(|a| {
+        a.iter().map(|u| json!({ "id": u.get("id").cloned().unwrap_or(Value::Null), "nombre": u.get("nombre").cloned().unwrap_or(json!("")) })).collect()
+    })
+}
+
+/// Fallos de PIN de venta para contarle al servidor: [{id, nombre, veces, fecha}] (los últimos 30).
+pub(crate) fn pin_fallos(c: &Connection) -> Value {
+    meta(c, "pinv_reporte").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!([]))
+}
+
+fn anotar_fallo(c: &Connection, id: i64, nombre: &str, veces: i64, hoy: &str) -> Result<(), String> {
+    let mut lista = pin_fallos(c).as_array().cloned().unwrap_or_default();
+    match lista.iter_mut().find(|f| f["id"].as_i64() == Some(id) && f["fecha"].as_str() == Some(hoy)) {
+        Some(f) => f["veces"] = json!(f["veces"].as_i64().unwrap_or(0).max(veces)),
+        None => lista.push(json!({ "id": id, "nombre": nombre, "veces": veces, "fecha": hoy })),
+    }
+    let desde = lista.len().saturating_sub(30);
+    poner(c, "pinv_reporte", &Value::Array(lista.split_off(desde)).to_string())
+}
+
+/// Revisa el PIN de venta del usuario `id`. `ahora` en segundos (Unix), `hoy` = AAAA-MM-DD. Devuelve {id, nombre}.
+pub(crate) fn entrar_usuario(c: &Connection, copia: &Value, id: i64, pin: &str, ahora: i64, hoy: &str) -> Result<Value, String> {
+    let u = copia
+        .get("usuarios")
+        .and_then(|v| v.as_array())
+        .and_then(|a| a.iter().find(|u| u.get("id").and_then(|v| v.as_i64()) == Some(id)))
+        .ok_or("Ese usuario no puede vender sin conexión en esta computadora.")?;
+    let nombre = u.get("nombre").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let clave = format!("pinv_{id}");
+    let est: Value = meta(c, &clave).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({}));
+    let fallos = est["fallos"].as_i64().unwrap_or(0);
+    let hasta = est["hasta"].as_i64().unwrap_or(0);
+    if hasta > ahora {
+        let min = (hasta - ahora + 59) / 60;
+        return Err(format!("Demasiados intentos con el PIN de {nombre}. Espera {min} minuto(s) y vuelve a intentar."));
+    }
+    let sal = u.get("sal").and_then(|v| v.as_str()).unwrap_or("");
+    let iter = u.get("iter").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+    let esperada = u.get("huella").and_then(|v| v.as_str()).unwrap_or("").to_ascii_lowercase();
+    let ok = iter > 0 && huella_pin_venta(pin, sal, iter).map(|h| iguales(h.as_bytes(), esperada.as_bytes())).unwrap_or(false);
+    if ok {
+        quitar(c, &clave)?;
+        return Ok(json!({ "id": id, "nombre": nombre }));
+    }
+    let fallos = fallos + 1;
+    if fallos >= PIN_FALLOS_MAX {
+        let espera = (PIN_ESPERA_SEG << (fallos - PIN_FALLOS_MAX).min(4)).min(PIN_ESPERA_MAX_SEG);
+        poner(c, &clave, &json!({ "fallos": fallos, "hasta": ahora + espera }).to_string())?;
+        anotar_fallo(c, id, &nombre, fallos, hoy)?;
+        return Err(format!("PIN incorrecto. Por seguridad, espera {} minutos. Se le avisará al administrador.", espera / 60));
+    }
+    poner(c, &clave, &json!({ "fallos": fallos, "hasta": 0 }).to_string())?;
+    let quedan = PIN_FALLOS_MAX - fallos;
+    Err(format!("PIN incorrecto. Te queda{} {quedan} intento{} antes de esperar.", if quedan == 1 { "" } else { "n" }, if quedan == 1 { "" } else { "s" }))
+}
+
 // ---------- Con Tauri ----------
 
 fn carpeta(app: &AppHandle) -> Result<PathBuf, String> {
@@ -537,6 +677,23 @@ fn guardar_abierta(rnc: &str, p: [u8; 32]) {
 pub(crate) fn cerrar_todas() {
     if let Ok(mut g) = ABIERTAS.lock() {
         *g = None;
+    }
+    if let Ok(mut g) = VENDEDOR.lock() {
+        *g = None;
+    }
+}
+
+fn vendedor(rnc: &str) -> Option<(i64, String)> {
+    VENDEDOR.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(rnc).cloned()))
+}
+
+fn poner_vendedor(rnc: &str, v: Option<(i64, String)>) {
+    if let Ok(mut g) = VENDEDOR.lock() {
+        let m = g.get_or_insert_with(HashMap::new);
+        match v {
+            Some(v) => m.insert(rnc.to_string(), v),
+            None => m.remove(rnc),
+        };
     }
 }
 
@@ -737,6 +894,18 @@ pub async fn offline_venta_datos(app: AppHandle, window: tauri::WebviewWindow, e
         copia["horas_sin_conexion"] = json!(horas_sin_conexion(&copia, chrono::Local::now().fixed_offset()));
         copia["pendientes"] = json!(ventas_pendientes(&c));
         copia["bloques"] = resumen_bloques(&c)?["tengo"].clone();
+        // F9-08: a la pantalla solo van nombres; las huellas de los PIN se quedan aquí
+        match usuarios_publicos(&copia) {
+            Some(lista) => {
+                copia["usuarios"] = json!(lista);
+                copia["vendedor"] = vendedor(&rnc).map(|(id, nombre)| json!({ "id": id, "nombre": nombre })).unwrap_or(Value::Null);
+            }
+            None => {
+                if let Some(o) = copia.as_object_mut() {
+                    o.remove("usuarios");
+                }
+            }
+        }
         Ok(copia)
     })
     .await
@@ -760,6 +929,17 @@ pub async fn offline_emitir(app: AppHandle, window: tauri::WebviewWindow, empres
         }
         let rnc = empresa_con_cert(&app, &empresa)?;
         let c = base_de(&app, &rnc)?;
+        // F9-08: la venta va a nombre de quien entró con su PIN de venta (no de lo que diga la pantalla)
+        let mut pedido = pedido;
+        if let Some(lista) = copia.get("usuarios").and_then(|v| v.as_array()) {
+            let (id, nombre) = vendedor(&rnc).ok_or("Entra con tu PIN de venta para vender.")?;
+            if !lista.iter().any(|u| u.get("id").and_then(|v| v.as_i64()) == Some(id)) {
+                poner_vendedor(&rnc, None);
+                return Err("Tu usuario ya no puede vender sin conexión en esta computadora.".into());
+            }
+            pedido["usuario"] = json!(nombre);
+            pedido["usuario_id"] = json!(id);
+        }
         let fecha = ahora.format("%Y-%m-%d").to_string();
         let fh = ahora.format("%d-%m-%Y %H:%M:%S").to_string();
         let mut r = emitir_nucleo(&c, &copia, &pedido, &fecha, &fh, &mut |xml| {
@@ -770,6 +950,7 @@ pub async fn offline_emitir(app: AppHandle, window: tauri::WebviewWindow, empres
         r["documento"] = copia.pointer(&format!("/documentos/{}", &r["encf"].as_str().unwrap_or("E32")[0..3])).cloned().unwrap_or(json!(""));
         r["logo"] = copia.get("logo").cloned().unwrap_or(json!(""));
         r["prueba"] = copia.get("prueba").cloned().unwrap_or(json!(false));
+        r["carta"] = copia.get("carta").cloned().unwrap_or(json!({}));
         r["pendientes"] = json!(ventas_pendientes(&c));
         Ok(r)
     })
@@ -824,15 +1005,45 @@ pub fn offline_retirar(app: AppHandle, empresa: String) -> Result<Value, String>
 #[tauri::command]
 pub fn offline_bloques(app: AppHandle, empresa: String) -> Result<Value, String> {
     let rnc = empresa_con_cert(&app, &empresa)?;
-    resumen_bloques(&base_de(&app, &rnc)?)
+    let c = base_de(&app, &rnc)?;
+    let mut r = resumen_bloques(&c)?;
+    r["pin_fallos"] = pin_fallos(&c); // F9-08: el servidor avisa al administrador (una vez por usuario, PC y día)
+    r["perdidos"] = json!(perdidos(&c, chrono::Utc::now().timestamp())); // F9-06: tomados sin venta, para anular
+    Ok(r)
+}
+
+/// F9-08: entra a vender con el PIN de venta de un usuario de la copia.
+#[tauri::command]
+pub async fn offline_usuario_entrar(app: AppHandle, window: tauri::WebviewWindow, empresa: String, id: i64, pin: String) -> Result<Value, String> {
+    exigir_ventana_venta(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let copia = copia_abierta(&app, &empresa)?;
+        let rnc = empresa_con_cert(&app, &empresa)?;
+        let c = base_de(&app, &rnc)?;
+        let ahora = chrono::Local::now();
+        let r = entrar_usuario(&c, &copia, id, &pin, ahora.timestamp(), &ahora.format("%Y-%m-%d").to_string())?;
+        poner_vendedor(&rnc, Some((id, r["nombre"].as_str().unwrap_or("").to_string())));
+        Ok(r)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// F9-08: «Cambiar usuario»: el siguiente tiene que entrar con su PIN.
+#[tauri::command]
+pub fn offline_usuario_salir(app: AppHandle, window: tauri::WebviewWindow, empresa: String) -> Result<(), String> {
+    exigir_ventana_venta(&window)?;
+    poner_vendedor(&empresa_con_cert(&app, &empresa)?, None);
+    Ok(())
 }
 
 /// F9-03: guarda los bloques activos que mandó el servidor.
 #[tauri::command]
-pub fn offline_bloques_guardar(app: AppHandle, empresa: String, bloques: Vec<Value>) -> Result<Value, String> {
+pub fn offline_bloques_guardar(app: AppHandle, empresa: String, bloques: Vec<Value>, recibidos: Option<Vec<String>>) -> Result<Value, String> {
     let rnc = empresa_con_cert(&app, &empresa)?;
     let c = base_de(&app, &rnc)?;
     guardar_bloques(&c, &bloques)?;
+    perdidos_recibidos(&c, &recibidos.unwrap_or_default())?; // F9-06: el servidor ya los tiene para anular
     resumen_bloques(&c)
 }
 
@@ -1042,5 +1253,80 @@ mod pruebas {
         let ahora = chrono::DateTime::parse_from_rfc3339("2026-12-24T09:00:00-04:00").unwrap();
         assert_eq!(horas_sin_conexion(&copia_venta(), ahora), Some(73));
         assert!(qr_svg("https://ejemplo.do").starts_with("<?xml") || qr_svg("https://ejemplo.do").contains("<svg"));
+    }
+    // F9-08: misma huella que el servidor (offline_pin_huella en sistema/offline-helper.php, mismo vector)
+    const SAL: &str = "00112233445566778899aabbccddeeff";
+    const HUELLA_482915: &str = "f9b42b8f13bdd376be45ffd3d89a6449f121a8ebd055d4bce84f25a68e1415ce";
+
+    fn copia_usuarios() -> Value {
+        json!({ "usuarios": [{ "id": 7, "nombre": "Ana Pérez", "sal": SAL, "iter": 1000, "huella": HUELLA_482915 }] })
+    }
+
+    #[test]
+    fn la_huella_del_pin_de_venta_es_igual_a_la_del_servidor() {
+        assert_eq!(huella_pin_venta("482915", SAL, 1000).as_deref(), Some(HUELLA_482915));
+        assert_eq!(huella_pin_venta("482915", "xyz", 1000), None);
+        assert_eq!(usuarios_publicos(&copia_usuarios()).unwrap(), vec![json!({ "id": 7, "nombre": "Ana Pérez" })], "a la pantalla no van huellas");
+        assert_eq!(usuarios_publicos(&copia_venta()), None, "copia de antes del PIN de venta");
+    }
+
+    #[test]
+    fn pin_de_venta_cinco_fallos_espera_y_aviso() {
+        let c = base();
+        let cu = copia_usuarios();
+        assert_eq!(entrar_usuario(&c, &cu, 7, "482915", 1000, "2026-12-21").unwrap()["nombre"], "Ana Pérez");
+        assert!(entrar_usuario(&c, &cu, 8, "482915", 1000, "2026-12-21").is_err(), "usuario que no está en la copia");
+        for i in 1..=4 {
+            let e = entrar_usuario(&c, &cu, 7, "111111", 1000, "2026-12-21").unwrap_err();
+            assert!(e.contains("PIN incorrecto"), "{i}: {e}");
+        }
+        assert_eq!(pin_fallos(&c), json!([]), "4 fallos todavía no se avisan");
+        let e = entrar_usuario(&c, &cu, 7, "111111", 1000, "2026-12-21").unwrap_err();
+        assert!(e.contains("espera 5 minutos"), "{e}");
+        let e = entrar_usuario(&c, &cu, 7, "482915", 1200, "2026-12-21").unwrap_err();
+        assert!(e.contains("Espera 2 minuto"), "durante la espera ni el PIN bueno entra: {e}");
+        assert_eq!(pin_fallos(&c), json!([{ "id": 7, "nombre": "Ana Pérez", "veces": 5, "fecha": "2026-12-21" }]));
+        // otro fallo después de la espera: 10 minutos
+        let e = entrar_usuario(&c, &cu, 7, "111111", 1301, "2026-12-21").unwrap_err();
+        assert!(e.contains("espera 10 minutos"), "{e}");
+        assert_eq!(pin_fallos(&c)[0]["veces"], 6);
+        assert!(entrar_usuario(&c, &cu, 7, "482915", 1301 + 600, "2026-12-21").is_ok(), "pasada la espera, el PIN bueno entra");
+        assert!(entrar_usuario(&c, &cu, 7, "111111", 2000, "2026-12-21").unwrap_err().contains("Te quedan 4"), "y vuelve a contar desde cero");
+    }
+    // F9-06: cortes a medias
+    #[test]
+    fn si_la_firma_falla_el_numero_se_devuelve_y_lo_usa_la_siguiente_venta() {
+        let c = base();
+        asegurar_llaves(&c).unwrap();
+        guardar_bloques(&c, &[json!({ "id": 1, "prefijo": "E32", "desde": 51, "hasta": 150 })]).unwrap();
+        let copia = copia_venta();
+        let pedido = json!({ "lineas": [{ "id": 1, "cantidad": 1 }], "cobro": "efectivo" });
+        let e = emitir_nucleo(&c, &copia, &pedido, "2026-12-21", "21-12-2026 10:00:00", &mut |_: &str| Err("El certificado no abrió".to_string())).unwrap_err();
+        assert_eq!(e, "El certificado no abrió");
+        assert_eq!(resumen_bloques(&c).unwrap()["tengo"]["E32"]["restantes"], 100, "el número volvió al bloque");
+        assert!(perdidos(&c, i64::MAX).is_empty(), "nada que anular");
+        let r = emitir_nucleo(&c, &copia, &pedido, "2026-12-21", "21-12-2026 10:01:00", &mut firma_falsa).unwrap();
+        assert_eq!(r["encf"], "E320000000051", "la siguiente venta usa el mismo número");
+        assert!(perdidos(&c, i64::MAX).is_empty(), "con su venta guardada no está perdido");
+    }
+
+    #[test]
+    fn si_se_corta_despues_de_tomar_el_numero_se_informa_para_anular() {
+        let c = base();
+        asegurar_llaves(&c).unwrap();
+        guardar_bloques(&c, &[json!({ "id": 1, "prefijo": "E32", "desde": 51, "hasta": 150 })]).unwrap();
+        // Se fue la luz justo después de tomar el número: queda anotado como tomado, sin venta
+        let (encf, _) = tomar_encf(&c, "E32").unwrap();
+        let ahora = chrono::Utc::now().timestamp();
+        assert!(perdidos(&c, ahora).is_empty(), "los primeros 2 minutos puede estar firmándose");
+        assert_eq!(perdidos(&c, ahora + 121), vec![json!({ "encf": encf })]);
+        // Al volver: la siguiente venta sigue con el próximo número (no repite el perdido)
+        let r = emitir_nucleo(&c, &copia_venta(), &json!({ "lineas": [{ "id": 1, "cantidad": 1 }], "cobro": "efectivo" }), "2026-12-21", "21-12-2026 10:01:00", &mut firma_falsa).unwrap();
+        assert_eq!(r["encf"], "E320000000052");
+        // Si después falla otra, ya no se puede devolver la 51: queda para anular y la 52 tiene su venta
+        assert_eq!(perdidos(&c, ahora + 121), vec![json!({ "encf": "E320000000051" })]);
+        assert!(!devolver_encf(&c, "E320000000051"), "detrás ya hay otra venta");
+        perdidos_recibidos(&c, &["E320000000051".to_string()]).unwrap();
+        assert!(perdidos(&c, ahora + 121).is_empty(), "el servidor ya lo tiene: no se manda más");
     }
 }
