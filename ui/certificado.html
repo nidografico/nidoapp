@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Certificado digital en esta computadora</title>
+<!-- 20-dic-2026 (F2): pantalla LOCAL de la app para cargar o quitar el certificado (src-tauri/src/firma.rs).
+     El archivo P12 y su contraseña no salen de esta computadora: van directo al almacén del sistema como no exportables.
+     El panel del servidor no puede usar cert_importar ni cert_borrar (solo esta ventana). -->
+<style>
+:root { --tinta: #101828; --sub: #667085; --linea: #e4e7ec; --suave: #f2f4f7; --fondo: #f7f8fa; --ok: #067647; --mal: #b42318; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--fondo); color: var(--tinta); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; }
+.c { max-width: 520px; margin: 0 auto; padding: 20px 20px 28px; display: grid; gap: 16px; }
+header { display: flex; align-items: center; gap: 12px; }
+header .ico { width: 40px; height: 40px; border-radius: 12px; background: var(--tinta); color: #fff; display: grid; place-items: center; font-size: 20px; }
+h1 { margin: 0; font-size: 18px; }
+header p { margin: 2px 0 0; color: var(--sub); font-size: 12.5px; }
+section { background: #fff; border: 1px solid var(--linea); border-radius: 16px; padding: 14px 16px; display: grid; gap: 10px; }
+h2 { margin: 0; font-size: 14px; }
+.nota { margin: 0; color: var(--sub); font-size: 12.5px; line-height: 1.45; }
+dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
+dt { color: var(--sub); } dd { margin: 0; font-weight: 600; word-break: break-all; }
+label { display: grid; gap: 4px; font-weight: 600; font-size: 13px; }
+input[type=file], input[type=password] { font: inherit; padding: 9px 10px; border: 1px solid var(--linea); border-radius: 10px; background: #fff; }
+.pie { display: flex; gap: 8px; justify-content: space-between; }
+button { border: 1px solid var(--linea); background: #fff; border-radius: 12px; padding: 11px 14px; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
+button:hover:not(:disabled) { background: var(--suave); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button.pri { background: var(--tinta); border-color: var(--tinta); color: #fff; }
+button.pri:hover:not(:disabled) { background: #1d2939; }
+button.peligro { color: var(--mal); }
+.msg { padding: 10px 12px; border-radius: 12px; font-size: 13px; }
+.msg.bien { background: #ecfdf3; color: var(--ok); } .msg.mal { background: #fef3f2; color: var(--mal); }
+.estado { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.estado::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #d0d5dd; }
+.estado.si::before { background: var(--ok); }
+@media (prefers-color-scheme: dark) {
+  :root { --tinta: #f2f4f7; --sub: #98a2b3; --linea: #344054; --suave: #1d2939; --fondo: #0c111d; }
+  section, button, input[type=file], input[type=password] { background: #101828; color: var(--tinta); }
+  header .ico, button.pri { background: #f2f4f7; color: #101828; border-color: #f2f4f7; }
+  button.pri:hover:not(:disabled) { background: #d0d5dd; }
+}
+</style>
+</head>
+<body>
+<div class="c">
+    <header>
+        <div class="ico">🔐</div>
+        <div>
+            <h1>Certificado digital</h1>
+            <p>Se guarda solo en esta computadora. AsistorApp no lo recibe.</p>
+        </div>
+    </header>
+
+    <section>
+        <h2>Certificado actual</h2>
+        <div id="actual"><span class="estado">Revisando…</span></div>
+    </section>
+
+    <section>
+        <h2 id="tituloCarga">Cargar certificado</h2>
+        <label>Archivo del certificado (.p12 o .pfx)
+            <input type="file" id="archivo" accept=".p12,.pfx,application/x-pkcs12">
+        </label>
+        <label>Contraseña del certificado
+            <input type="password" id="clave" autocomplete="off">
+        </label>
+        <label>PIN para firmar (6 dígitos o más)
+            <input type="password" id="pin" inputmode="numeric" autocomplete="new-password">
+        </label>
+        <label>Repite el PIN
+            <input type="password" id="pin2" inputmode="numeric" autocomplete="new-password">
+        </label>
+        <p class="nota">La app te pedirá este PIN antes de firmar; vale 1 hora. Si lo olvidas, vuelve a cargar el certificado. El sistema guarda el certificado de forma que la llave privada no se puede copiar. Si cargas otro, el anterior se quita.</p>
+        <div><button type="button" class="pri" id="cargar">Guardar en esta computadora</button></div>
+    </section>
+
+    <section>
+        <h2>Firmar archivo del portal de la DGII</h2>
+        <p class="nota">Para la postulación o la declaración jurada: elige el XML que bajaste del portal. Se guarda firmado en tu carpeta Descargas para subirlo al portal. Los comprobantes no se firman aquí.</p>
+        <label>Archivo XML del portal
+            <input type="file" id="portal" accept=".xml,text/xml,application/xml">
+        </label>
+        <div><button type="button" id="firmarPortal">Firmar y guardar</button></div>
+    </section>
+
+    <div class="msg" id="msg" hidden></div>
+    <div class="pie">
+        <button type="button" class="peligro" id="quitar" hidden>Quitar certificado</button>
+        <span></span>
+        <button type="button" id="cerrar">Listo</button>
+    </div>
+</div>
+<script>
+(function () {
+    var invocar = function (c, a) { return window.__TAURI_INTERNALS__.invoke(c, a || {}); };
+    var $ = function (id) { return document.getElementById(id); };
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function aviso(txt, bien) { $('msg').hidden = !txt; $('msg').className = 'msg ' + (bien ? 'bien' : 'mal'); $('msg').textContent = txt || ''; }
+    function pintar(e) {
+        if (e && e.tiene) {
+            $('actual').innerHTML = '<span class="estado si">Listo para firmar</span><dl style="margin-top:10px">'
+                + '<dt>Titular</dt><dd>' + esc(e.sujeto) + '</dd>'
+                + '<dt>Vence</dt><dd>' + esc(e.vence) + '</dd>'
+                + '<dt>Huella</dt><dd>' + esc(e.huella) + '</dd>'
+                + '<dt>Firma</dt><dd>' + (e.pin && e.pin.autorizado_min ? 'autorizada ' + e.pin.autorizado_min + ' min más' : 'pide el PIN') + '</dd></dl>';
+            $('tituloCarga').textContent = 'Cambiar certificado';
+            $('quitar').hidden = false;
+        } else {
+            $('actual').innerHTML = '<span class="estado">Sin certificado</span>' + (e && e.error ? '<p class="nota" style="margin-top:8px">' + esc(e.error) + '</p>' : '');
+            $('tituloCarga').textContent = 'Cargar certificado';
+            $('quitar').hidden = true;
+        }
+    }
+    function leerBase64(archivo) {
+        return new Promise(function (ok, mal) {
+            var r = new FileReader();
+            r.onload = function () { ok(String(r.result).split(',')[1] || ''); };
+            r.onerror = function () { mal(new Error('No se pudo leer el archivo')); };
+            r.readAsDataURL(archivo);
+        });
+    }
+    $('cargar').onclick = function () {
+        var f = $('archivo').files[0];
+        if (!f) { aviso('Elige el archivo del certificado.', false); return; }
+        if ($('pin').value !== $('pin2').value) { aviso('Los dos PIN no son iguales.', false); return; }
+        $('cargar').disabled = true; aviso('Guardando…', true);
+        leerBase64(f).then(function (b64) {
+            return invocar('cert_importar', { p12B64: b64, clave: $('clave').value, pin: $('pin').value });
+        }).then(function (e) {
+            $('clave').value = ''; $('archivo').value = '';
+            pintar(e); aviso('Certificado guardado en esta computadora.', true);
+        }).catch(function (err) {
+            aviso(String(err && err.message || err), false);
+        }).finally(function () { $('cargar').disabled = false; $('clave').value = ''; $('pin').value = ''; $('pin2').value = ''; });
+    };
+    $('firmarPortal').onclick = function () {
+        var f = $('portal').files[0];
+        if (!f) { aviso('Elige el archivo XML del portal.', false); return; }
+        $('firmarPortal').disabled = true; aviso('Firmando…', true);
+        f.text().then(function (xml) {
+            return invocar('cert_firmar_portal', { nombre: f.name, xml: xml });
+        }).then(function (r) {
+            $('portal').value = '';
+            aviso('Firmado y guardado en ' + r.ruta + '. Súbelo al portal de la DGII.', true);
+        }).catch(function (err) {
+            aviso(String(err && err.message || err), false);
+        }).finally(function () { $('firmarPortal').disabled = false; });
+    };
+    $('quitar').onclick = function () {
+        if (!confirm('¿Quitar el certificado de esta computadora? No se podrá firmar hasta cargarlo de nuevo.')) return;
+        invocar('cert_borrar').then(function (e) { pintar(e); aviso('Certificado quitado.', true); })
+            .catch(function (err) { aviso(String(err && err.message || err), false); });
+    };
+    $('cerrar').onclick = function () { invocar('cerrar_certificado'); };
+    invocar('cert_estado').then(pintar).catch(function (err) { aviso(String(err), false); });
+})();
+</script>
+</body>
+</html>
