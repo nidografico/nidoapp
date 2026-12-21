@@ -1,0 +1,281 @@
+[
+    {
+        "nombre": "e32-consumidor-final",
+        "empresa": {
+            "rnc_sistema": "130000001",
+            "nombre_sistema": "Gráfica Vector & Hijos SRL",
+            "nombre_comercial_sistema": "Vector Prueba",
+            "direccion_sistema": "Calle Primera No. 1, Santo Domingo",
+            "sucursal_sistema": "",
+            "numero_sistema": "1 (809) 555-0100",
+            "email_sistema": "vectores@ejemplo.do",
+            "ecf_secuencia_vence": ""
+        },
+        "venta": {
+            "encf": "E320000000101",
+            "fecha": "2026-12-21",
+            "vence": "",
+            "cobro": "efectivo",
+            "cliente": {
+                "rnc": "",
+                "nombre": "",
+                "telefono": "",
+                "email": "",
+                "direccion": ""
+            },
+            "lineas": [
+                {
+                    "nombre": "Tarjetas de presentación",
+                    "cantidad": 2.0,
+                    "precio": 950.0,
+                    "itebis": 18.0,
+                    "descuento": 0.0,
+                    "unidad": "43",
+                    "servicio": false
+                },
+                {
+                    "nombre": "Volantes 1/2 carta",
+                    "cantidad": 500.0,
+                    "precio": 3.5,
+                    "itebis": 18.0,
+                    "descuento": 0.0,
+                    "unidad": "43",
+                    "servicio": false
+                }
+            ]
+        },
+        "fecha_hora_firma": "21-12-2026 10:30:00",
+        "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ECF><Encabezado><Version>1.0</Version><IdDoc><TipoeCF>32</TipoeCF><eNCF>E320000000101</eNCF><IndicadorMontoGravado>0</IndicadorMontoGravado><TipoIngresos>01</TipoIngresos><TipoPago>1</TipoPago></IdDoc><Emisor><RNCEmisor>130000001</RNCEmisor><RazonSocialEmisor>Gráfica Vector &amp; Hijos SRL</RazonSocialEmisor><NombreComercial>Vector Prueba</NombreComercial><DireccionEmisor>Calle Primera No. 1, Santo Domingo</DireccionEmisor><TablaTelefonoEmisor><TelefonoEmisor>809-555-0100</TelefonoEmisor></TablaTelefonoEmisor><CorreoEmisor>vectores@ejemplo.do</CorreoEmisor><FechaEmision>21-12-2026</FechaEmision></Emisor><Comprador><RazonSocialComprador>CONSUMIDOR FINAL</RazonSocialComprador></Comprador><Totales><MontoGravadoTotal>3650.00</MontoGravadoTotal><MontoGravadoI1>3650.00</MontoGravadoI1><ITBIS1>18</ITBIS1><TotalITBIS>657.00</TotalITBIS><TotalITBIS1>657.00</TotalITBIS1><MontoTotal>4307.00</MontoTotal></Totales></Encabezado><DetallesItems><Item><NumeroLinea>1</NumeroLinea><IndicadorFacturacion>1</IndicadorFacturacion><NombreItem>Tarjetas de presentación</NombreItem><IndicadorBienoServicio>1</IndicadorBienoServicio><CantidadItem>2</CantidadItem><UnidadMedida>43</UnidadMedida><PrecioUnitarioItem>950.00</PrecioUnitarioItem><MontoItem>1900.00</MontoItem></Item><Item><NumeroLinea>2</NumeroLinea><IndicadorFacturacion>1</IndicadorFacturacion><NombreItem>Volantes 1/2 carta</NombreItem><IndicadorBienoServicio>1</IndicadorBienoServicio><CantidadItem>500</CantidadItem><UnidadMedida>43</UnidadMedida><PrecioUnitarioItem>3.50</PrecioUnitarioItem><MontoItem>1750.00</MontoItem></Item></DetallesItems><FechaHoraFirma>21-12-2026 10:30:00</FechaHoraFirma></ECF>\n"
+    },
+    {
+        "nombre": "e32-tasas-descuento-decimales",
+        "empresa": {
+            "rnc_sistema": "130000001",
+            "nombre_sistema": "Gráfica Vector & Hijos SRL",
+            "nombre_comercial_sistema": "Vector Prueba",
+            "direccion_sistema": "Calle Primera No. 1, Santo Domingo",
+            "sucursal_sistema": "",
+            "numero_sistema": "1 (809) 555-0100",
+            "email_sistema": "vectores@ejemplo.do",
+            "ecf_secuencia_vence": ""
+        },
+        "venta": {
+            "encf": "E320000000102",
+            "fecha": "2026-12-21",
+            "vence": "",
+            "cobro": "tarjeta",
+            "cliente": {
+                "rnc": "",
+                "nombre": "",
+                "telefono": "",
+                "email": "",
+                "direccion": ""
+            },
+            "lineas": [
+                {
+                    "nombre": "Lona impresa",
+                    "cantidad": 1.5,
+                    "precio": 333.333,
+                    "itebis": 18.0,
+                    "descuento": 12.5,
+                    "unidad": "19",
+                    "servicio": false
+                },
+                {
+                    "nombre": "Diseño",
+                    "cantidad": 1.0,
+                    "precio": 1250.5,
+                    "itebis": 16.0,
+                    "descuento": 10.0,
+                    "unidad": "43",
+                    "servicio": true
+                },
+                {
+                    "nombre": "Libro escolar",
+                    "cantidad": 3.0,
+                    "precio": 425.75,
+                    "itebis": 0.0,
+                    "descuento": 0.0,
+                    "unidad": "43",
+                    "servicio": false
+                },
+                {
+                    "nombre": "Costo de envío",
+                    "cantidad": 1.0,
+                    "precio": 200.0,
+                    "itebis": 18.0,
+                    "descuento": 0.0,
+                    "unidad": "43",
+                    "servicio": false
+                }
+            ]
+        },
+        "fecha_hora_firma": "21-12-2026 10:30:00",
+        "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ECF><Encabezado><Version>1.0</Version><IdDoc><TipoeCF>32</TipoeCF><eNCF>E320000000102</eNCF><IndicadorMontoGravado>0</IndicadorMontoGravado><TipoIngresos>01</TipoIngresos><TipoPago>1</TipoPago></IdDoc><Emisor><RNCEmisor>130000001</RNCEmisor><RazonSocialEmisor>Gráfica Vector &amp; Hijos SRL</RazonSocialEmisor><NombreComercial>Vector Prueba</NombreComercial><DireccionEmisor>Calle Primera No. 1, Santo Domingo</DireccionEmisor><TablaTelefonoEmisor><TelefonoEmisor>809-555-0100</TelefonoEmisor></TablaTelefonoEmisor><CorreoEmisor>vectores@ejemplo.do</CorreoEmisor><FechaEmision>21-12-2026</FechaEmision></Emisor><Comprador><RazonSocialComprador>CONSUMIDOR FINAL</RazonSocialComprador></Comprador><Totales><MontoGravadoTotal>1562.95</MontoGravadoTotal><MontoGravadoI1>437.50</MontoGravadoI1><MontoGravadoI2>1125.45</MontoGravadoI2><MontoExento>1477.25</MontoExento><ITBIS1>18</ITBIS1><ITBIS2>16</ITBIS2><TotalITBIS>258.82</TotalITBIS><TotalITBIS1>78.75</TotalITBIS1><TotalITBIS2>180.07</TotalITBIS2><MontoTotal>3299.02</MontoTotal></Totales></Encabezado><DetallesItems><Item><NumeroLinea>1</NumeroLinea><IndicadorFacturacion>1</IndicadorFacturacion><NombreItem>Lona impresa</NombreItem><IndicadorBienoServicio>1</IndicadorBienoServicio><CantidadItem>1.5</CantidadItem><UnidadMedida>19</UnidadMedida><PrecioUnitarioItem>333.333</PrecioUnitarioItem><DescuentoMonto>62.50</DescuentoMonto><TablaSubDescuento><SubDescuento><TipoSubDescuento>%</TipoSubDescuento><SubDescuentoPorcentaje>12.50</SubDescuentoPorcentaje><MontoSubDescuento>62.50</MontoSubDescuento></SubDescuento></TablaSubDescuento><MontoItem>437.50</MontoItem></Item><Item><NumeroLinea>2</NumeroLinea><IndicadorFacturacion>2</IndicadorFacturacion><NombreItem>Diseño</NombreItem><IndicadorBienoServicio>2</IndicadorBienoServicio><CantidadItem>1</CantidadItem><UnidadMedida>43</UnidadMedida><PrecioUnitarioItem>1250.50</PrecioUnitarioItem><DescuentoMonto>125.05</DescuentoMonto><TablaSubDescuento><SubDescuento><TipoSubDescuento>%</TipoSubDescuento><SubDescuentoPorcentaje>10.00</SubDescuentoPorcentaje><MontoSubDescuento>125.05</MontoSubDescuento></SubDescuento></TablaSubDescuento><MontoItem>1125.45</MontoItem></Item><Item><NumeroLinea>3</NumeroLinea><IndicadorFacturacion>4</IndicadorFacturacion><NombreItem>Libro escolar</NombreItem><IndicadorBienoServicio>1</IndicadorBienoServicio><CantidadItem>3</CantidadItem><UnidadMedida>43</UnidadMedida><PrecioUnitarioItem>425.75</PrecioUnitarioItem><MontoItem>1277.25</MontoItem></Item><Item><NumeroLinea>4</NumeroLinea><IndicadorFacturacion>4</IndicadorFacturacion><NombreItem>Costo de envío</NombreItem><IndicadorBienoServicio>1</IndicadorBienoServicio><CantidadItem>1</CantidadItem><UnidadMedida>43</UnidadMedida><PrecioUnitarioItem>200.00</PrecioUnitarioItem><MontoItem>200.00</MontoItem></Item></DetallesItems><FechaHoraFirma>21-12-2026 10:30:00</FechaHoraFirma></ECF>\n"
+    },
+    {
+        "nombre": "e31-credito-fiscal",
+        "empresa": {
+            "rnc_sistema": "130000001",
+            "nombre_sistema": "Gráfica Vector & Hijos SRL",
+            "nombre_comercial_sistema": "Vector Prueba",
+            "direccion_sistema": "Calle Primera No. 1, Santo Domingo",
+            "sucursal_sistema": "",
+            "numero_sistema": "1 (809) 555-0100",
+            "email_sistema": "vectores@ejemplo.do",
+            "ecf_secuencia_vence": "2027-12-31"
+        },
+        "venta": {
+            "encf": "E310000000041",
+            "fecha": "2026-12-21",
+            "vence": "2027-12-31",
+            "cobro": "transferencia",
+            "cliente": {
+                "rnc": "131-00000-2",
+                "nombre": "Cliente <Vector> & Asociados",
+                "telefono": "809-555-0199",
+                "email": "compras@cliente.do",
+                "direccion": "Av. Segunda 22"
+            },
+            "lineas": [
+                {
+                    "nombre": "Producto gravado",
+                    "cantidad": 2.0,
+                    "precio": 500.0,
+                    "itebis": 18.0,
+                    "descuento": 0.0,
+                    "unidad": "43",
+                    "servicio": false
+                },
+                {
+                    "nombre": "Servicio gravado",
+                    "cantidad": 1.0,
+                    "precio": 1250.5,
+                    "itebis": 18.0,
+                    "descuento": 10.0,
+                    "unidad": "43",
+                    "servicio": true
+                }
+            ]
+        },
+        "fecha_hora_firma": "21-12-2026 10:30:00",
+        "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ECF><Encabezado><Version>1.0</Version><IdDoc><TipoeCF>31</TipoeCF><eNCF>E310000000041</eNCF><FechaVencimientoSecuencia>31-12-2027</FechaVencimientoSecuencia><IndicadorMontoGravado>0</IndicadorMontoGravado><TipoIngresos>01</TipoIngresos><TipoPago>1</TipoPago></IdDoc><Emisor><RNCEmisor>130000001</RNCEmisor><RazonSocialEmisor>Gráfica Vector &amp; Hijos SRL</RazonSocialEmisor><NombreComercial>Vector Prueba</NombreComercial><DireccionEmisor>Calle Primera No. 1, Santo Domingo</DireccionEmisor><TablaTelefonoEmisor><TelefonoEmisor>809-555-0100</TelefonoEmisor></TablaTelefonoEmisor><CorreoEmisor>vectores@ejemplo.do</CorreoEmisor><FechaEmision>21-12-2026</FechaEmision></Emisor><Comprador><RNCComprador>131000002</RNCComprador><RazonSocialComprador>Cliente &lt;Vector&gt; &amp; Asociados</RazonSocialComprador><ContactoComprador>809-555-0199</ContactoComprador><CorreoComprador>compras@cliente.do</CorreoComprador><DireccionComprador>Av. Segunda 22</DireccionComprador></Comprador><Totales><MontoGravadoTotal>2125.45</MontoGravadoTotal><MontoGravadoI1>2125.45</MontoGravadoI1><ITBIS1>18</ITBIS1><TotalITBIS>382.58</TotalITBIS><TotalITBIS1>382.58</TotalITBIS1><MontoTotal>2508.03</MontoTotal></Totales></Encabezado><DetallesItems><Item><NumeroLinea>1</NumeroLinea><IndicadorFacturacion>1</IndicadorFacturacion><NombreItem>Producto gravado</NombreItem><IndicadorBienoServicio>1</IndicadorBienoServicio><CantidadItem>2</CantidadItem><UnidadMedida>43</UnidadMedida><PrecioUnitarioItem>500.00</PrecioUnitarioItem><MontoItem>1000.00</MontoItem></Item><Item><NumeroLinea>2</NumeroLinea><IndicadorFacturacion>1</IndicadorFacturacion><NombreItem>Servicio gravado</NombreItem><IndicadorBienoServicio>2</IndicadorBienoServicio><CantidadItem>1</CantidadItem><UnidadMedida>43</UnidadMedida><PrecioUnitarioItem>1250.50</PrecioUnitarioItem><DescuentoMonto>125.05</DescuentoMonto><TablaSubDescuento><SubDescuento><TipoSubDescuento>%</TipoSubDescuento><SubDescuentoPorcentaje>10.00</SubDescuentoPorcentaje><MontoSubDescuento>125.05</MontoSubDescuento></SubDescuento></TablaSubDescuento><MontoItem>1125.45</MontoItem></Item></DetallesItems><FechaHoraFirma>21-12-2026 10:30:00</FechaHoraFirma></ECF>\n"
+    },
+    {
+        "nombre": "e32-con-cedula",
+        "empresa": {
+            "rnc_sistema": "130000001",
+            "nombre_sistema": "Gráfica Vector & Hijos SRL",
+            "nombre_comercial_sistema": "Vector Prueba",
+            "direccion_sistema": "Calle Primera No. 1, Santo Domingo",
+            "sucursal_sistema": "Sucursal Norte",
+            "numero_sistema": "",
+            "email_sistema": "no valido",
+            "ecf_secuencia_vence": ""
+        },
+        "venta": {
+            "encf": "E320000000103",
+            "fecha": "2026-12-22",
+            "vence": "",
+            "cobro": "efectivo",
+            "cliente": {
+                "rnc": "00100000001",
+                "nombre": "Ana Pérez",
+                "telefono": "",
+                "email": "no-es-correo",
+                "direccion": ""
+            },
+            "lineas": [
+                {
+                    "nombre": "Sello automático",
+                    "cantidad": 1.0,
+                    "precio": 1800.0,
+                    "itebis": 18.0,
+                    "descuento": 5.0,
+                    "unidad": "43",
+                    "servicio": false
+                }
+            ]
+        },
+        "fecha_hora_firma": "21-12-2026 10:30:00",
+        "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ECF><Encabezado><Version>1.0</Version><IdDoc><TipoeCF>32</TipoeCF><eNCF>E320000000103</eNCF><IndicadorMontoGravado>0</IndicadorMontoGravado><TipoIngresos>01</TipoIngresos><TipoPago>1</TipoPago></IdDoc><Emisor><RNCEmisor>130000001</RNCEmisor><RazonSocialEmisor>Gráfica Vector &amp; Hijos SRL</RazonSocialEmisor><NombreComercial>Vector Prueba</NombreComercial><Sucursal>Sucursal Norte</Sucursal><DireccionEmisor>Calle Primera No. 1, Santo Domingo</DireccionEmisor><FechaEmision>22-12-2026</FechaEmision></Emisor><Comprador><RNCComprador>00100000001</RNCComprador><RazonSocialComprador>Ana Pérez</RazonSocialComprador></Comprador><Totales><MontoGravadoTotal>1710.00</MontoGravadoTotal><MontoGravadoI1>1710.00</MontoGravadoI1><ITBIS1>18</ITBIS1><TotalITBIS>307.80</TotalITBIS><TotalITBIS1>307.80</TotalITBIS1><MontoTotal>2017.80</MontoTotal></Totales></Encabezado><DetallesItems><Item><NumeroLinea>1</NumeroLinea><IndicadorFacturacion>1</IndicadorFacturacion><NombreItem>Sello automático</NombreItem><IndicadorBienoServicio>1</IndicadorBienoServicio><CantidadItem>1</CantidadItem><UnidadMedida>43</UnidadMedida><PrecioUnitarioItem>1800.00</PrecioUnitarioItem><DescuentoMonto>90.00</DescuentoMonto><TablaSubDescuento><SubDescuento><TipoSubDescuento>%</TipoSubDescuento><SubDescuentoPorcentaje>5.00</SubDescuentoPorcentaje><MontoSubDescuento>90.00</MontoSubDescuento></SubDescuento></TablaSubDescuento><MontoItem>1710.00</MontoItem></Item></DetallesItems><FechaHoraFirma>21-12-2026 10:30:00</FechaHoraFirma></ECF>\n"
+    },
+    {
+        "nombre": "e32-250-mil",
+        "empresa": {
+            "rnc_sistema": "130000001",
+            "nombre_sistema": "Gráfica Vector & Hijos SRL",
+            "nombre_comercial_sistema": "Vector Prueba",
+            "direccion_sistema": "Calle Primera No. 1, Santo Domingo",
+            "sucursal_sistema": "",
+            "numero_sistema": "1 (809) 555-0100",
+            "email_sistema": "vectores@ejemplo.do",
+            "ecf_secuencia_vence": ""
+        },
+        "venta": {
+            "encf": "E320000000104",
+            "fecha": "2026-12-22",
+            "vence": "",
+            "cobro": "efectivo",
+            "cliente": {
+                "rnc": "131000002",
+                "nombre": "Empresa Grande SRL",
+                "telefono": "",
+                "email": "",
+                "direccion": ""
+            },
+            "lineas": [
+                {
+                    "nombre": "Impresión offset",
+                    "cantidad": 1000.0,
+                    "precio": 254.24,
+                    "itebis": 18.0,
+                    "descuento": 0.0,
+                    "unidad": "43",
+                    "servicio": false
+                }
+            ]
+        },
+        "fecha_hora_firma": "21-12-2026 10:30:00",
+        "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ECF><Encabezado><Version>1.0</Version><IdDoc><TipoeCF>32</TipoeCF><eNCF>E320000000104</eNCF><IndicadorMontoGravado>0</IndicadorMontoGravado><TipoIngresos>01</TipoIngresos><TipoPago>1</TipoPago></IdDoc><Emisor><RNCEmisor>130000001</RNCEmisor><RazonSocialEmisor>Gráfica Vector &amp; Hijos SRL</RazonSocialEmisor><NombreComercial>Vector Prueba</NombreComercial><DireccionEmisor>Calle Primera No. 1, Santo Domingo</DireccionEmisor><TablaTelefonoEmisor><TelefonoEmisor>809-555-0100</TelefonoEmisor></TablaTelefonoEmisor><CorreoEmisor>vectores@ejemplo.do</CorreoEmisor><FechaEmision>22-12-2026</FechaEmision></Emisor><Comprador><RNCComprador>131000002</RNCComprador><RazonSocialComprador>Empresa Grande SRL</RazonSocialComprador></Comprador><Totales><MontoGravadoTotal>254240.00</MontoGravadoTotal><MontoGravadoI1>254240.00</MontoGravadoI1><ITBIS1>18</ITBIS1><TotalITBIS>45763.20</TotalITBIS><TotalITBIS1>45763.20</TotalITBIS1><MontoTotal>300003.20</MontoTotal></Totales></Encabezado><DetallesItems><Item><NumeroLinea>1</NumeroLinea><IndicadorFacturacion>1</IndicadorFacturacion><NombreItem>Impresión offset</NombreItem><IndicadorBienoServicio>1</IndicadorBienoServicio><CantidadItem>1000</CantidadItem><UnidadMedida>43</UnidadMedida><PrecioUnitarioItem>254.24</PrecioUnitarioItem><MontoItem>254240.00</MontoItem></Item></DetallesItems><FechaHoraFirma>21-12-2026 10:30:00</FechaHoraFirma></ECF>\n"
+    },
+    {
+        "nombre": "e32-solo-exento",
+        "empresa": {
+            "rnc_sistema": "130000001",
+            "nombre_sistema": "Gráfica Vector & Hijos SRL",
+            "nombre_comercial_sistema": "Vector Prueba",
+            "direccion_sistema": "Calle Primera No. 1, Santo Domingo",
+            "sucursal_sistema": "",
+            "numero_sistema": "1 (809) 555-0100",
+            "email_sistema": "vectores@ejemplo.do",
+            "ecf_secuencia_vence": ""
+        },
+        "venta": {
+            "encf": "E320000000105",
+            "fecha": "2026-12-22",
+            "vence": "",
+            "cobro": "efectivo",
+            "cliente": {
+                "rnc": "",
+                "nombre": "",
+                "telefono": "",
+                "email": "",
+                "direccion": ""
+            },
+            "lineas": [
+                {
+                    "nombre": "Cuaderno",
+                    "cantidad": 4.0,
+                    "precio": 85.0,
+                    "itebis": 0.0,
+                    "descuento": 0.0,
+                    "unidad": "43",
+                    "servicio": false
+                }
+            ]
+        },
+        "fecha_hora_firma": "21-12-2026 10:30:00",
+        "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ECF><Encabezado><Version>1.0</Version><IdDoc><TipoeCF>32</TipoeCF><eNCF>E320000000105</eNCF><TipoIngresos>01</TipoIngresos><TipoPago>1</TipoPago></IdDoc><Emisor><RNCEmisor>130000001</RNCEmisor><RazonSocialEmisor>Gráfica Vector &amp; Hijos SRL</RazonSocialEmisor><NombreComercial>Vector Prueba</NombreComercial><DireccionEmisor>Calle Primera No. 1, Santo Domingo</DireccionEmisor><TablaTelefonoEmisor><TelefonoEmisor>809-555-0100</TelefonoEmisor></TablaTelefonoEmisor><CorreoEmisor>vectores@ejemplo.do</CorreoEmisor><FechaEmision>22-12-2026</FechaEmision></Emisor><Comprador><RazonSocialComprador>CONSUMIDOR FINAL</RazonSocialComprador></Comprador><Totales><MontoExento>340.00</MontoExento><MontoTotal>340.00</MontoTotal></Totales></Encabezado><DetallesItems><Item><NumeroLinea>1</NumeroLinea><IndicadorFacturacion>4</IndicadorFacturacion><NombreItem>Cuaderno</NombreItem><IndicadorBienoServicio>1</IndicadorBienoServicio><CantidadItem>4</CantidadItem><UnidadMedida>43</UnidadMedida><PrecioUnitarioItem>85.00</PrecioUnitarioItem><MontoItem>340.00</MontoItem></Item></DetallesItems><FechaHoraFirma>21-12-2026 10:30:00</FechaHoraFirma></ECF>\n"
+    }
+]
