@@ -62,7 +62,7 @@ pub(crate) fn autorizar_ahora() {
     }
 }
 
-fn minutos_autorizado() -> u64 {
+pub(crate) fn minutos_autorizado() -> u64 {
     AUTORIZADO_HASTA
         .lock()
         .ok()
@@ -151,6 +151,7 @@ pub fn pin_verificar(app: AppHandle, window: tauri::WebviewWindow, pin: String) 
     exigir_ventana_pin(&window)?;
     verificar(&app, &pin)?;
     autorizar_ahora();
+    crate::offline::al_verificar_pin(&app, &pin); // F9-02: abre la copia local para vender sin conexión
     avisar_esperando(true);
     let _ = window.close();
     Ok(json!({ "ok": true, "autorizado_min": minutos_autorizado() }))
@@ -195,6 +196,7 @@ pub fn pin_bloquear() {
     if let Ok(mut g) = AUTORIZADO_HASTA.lock() {
         *g = None;
     }
+    crate::offline::cerrar_todas();
 }
 
 #[tauri::command]
