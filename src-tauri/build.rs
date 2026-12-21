@@ -41,6 +41,24 @@ const COMANDOS: &[&str] = &[
     "pin_verificar",
     "pin_bloquear",
     "cerrar_pin",
+    // 21-dic-2026 (F9-02): copia local para vender sin internet (src/offline.rs). La copia solo se lee en la app.
+    "offline_pc",
+    "offline_copia_guardar",
+    "offline_rescate_confirmado",
+    "offline_estado",
+    "offline_rescatar",
+    // F9-03: bloques de e-NCF de esta PC
+    "offline_bloques",
+    "offline_bloques_guardar",
+    "offline_ventas_por_subir",
+    "offline_ventas_subidas",
+    "offline_retirar",
+    // F9-04: ventana local de venta sin conexión (ui/venta.html). Solo abrir_venta_offline va en la capacidad del panel.
+    "abrir_venta_offline",
+    "cerrar_venta_offline",
+    "offline_empresas",
+    "offline_venta_datos",
+    "offline_emitir",
 ];
 
 fn main() {
