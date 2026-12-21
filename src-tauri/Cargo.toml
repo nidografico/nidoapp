@@ -30,6 +30,12 @@ pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 getrandom = "0.2"
 # 20-dic-2026: certificados que llegan dentro de un ZIP renombrado a .p12 (src/firma.rs): se abren en memoria
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# 21-dic-2026 (F9-02): copia local para vender sin internet (src/offline.rs): SQLite incluido, caja sellada X25519 y AES-GCM
+rusqlite = { version = "0.32", features = ["bundled"] }
+crypto_box = { version = "0.9", features = ["seal"] }
+aes-gcm = "0.10"
+# 21-dic-2026 (F9-04): QR del ticket de la venta sin internet (sin librerías de internet)
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 
 [profile.release]
 codegen-units = 1
