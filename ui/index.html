@@ -29,6 +29,7 @@ button { border: 0; border-radius: 12px; padding: 12px 20px; font: inherit; font
     <div id="sinRed" hidden>
         <p>No hay conexión con el servidor. Revisa tu internet; se vuelve a intentar sola.</p>
         <button type="button" id="reintentar">Reintentar ahora</button><button type="button" class="sec" id="ajustes">Ajustes</button>
+        <p style="margin-top:18px"><button type="button" class="sec" id="sinConexion">Vender sin conexión</button></p>
     </div>
 </div>
 <script>
@@ -53,6 +54,9 @@ button { border: 0; border-radius: 12px; padding: 12px 20px; font: inherit; font
     }
     document.getElementById('reintentar').onclick = function () { espera = 3000; probar(); };
     document.getElementById('ajustes').onclick = function () { invocar('abrir_config').catch(function () {}); };
+    // F9-04 (21-dic-2026): solo cuando no hay conexión (decisión de Erick); con conexión se vende en el panel
+    if (/Android/i.test(navigator.userAgent)) document.getElementById('sinConexion').hidden = true; // solo en computadora
+    document.getElementById('sinConexion').onclick = function () { invocar('abrir_venta_offline').catch(function (e) { alert(String(e)); }); };
     invocar('leer_config').then(function (c) {
         cfg = c || {};
         document.title = cfg.nombre || 'Nido Gráfico';
