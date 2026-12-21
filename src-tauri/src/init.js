@@ -79,12 +79,15 @@
         invocar('abrir_enlace', { url: destino }).catch(function () { location.href = destino; });
         return null;
     };
+    // 21-dic-2026 (Erick: «imprimir factura sale 2 veces»): se escucha al final (no en captura) y solo si la página no
+    // manejó el clic. Antes se abría aquí y otra vez en el código del botón (Imprimir de la venta: dos ventanas).
     document.addEventListener('click', function (e) {
+        if (e.defaultPrevented) return;
         var a = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
         if (!a || a.hasAttribute('download') || !a.href || a.href.indexOf('javascript:') === 0) return;
         e.preventDefault();
         window.open(a.href);
-    }, true);
+    });
     // 9-dic-2026: se quitó el botón «← Volver» de las pantallas sueltas (pedido de Erick): el panel ya es la raíz de los archivos.
     // F9-04 (21-dic-2026): si se cae la conexión con el servidor estando en el panel, aviso con «Vender sin conexión»
     // (la ventana local de venta). Solo en computadora y en páginas del servidor; se quita sola al volver la conexión.
