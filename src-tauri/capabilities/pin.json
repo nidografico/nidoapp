@@ -1,0 +1,14 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "pin",
+    "description": "Ventana local del PIN para firmar",
+    "windows": [
+        "pin"
+    ],
+    "permissions": [
+        "core:default",
+        "allow-pin-estado",
+        "allow-pin-verificar",
+        "allow-cerrar-pin"
+    ]
+}
