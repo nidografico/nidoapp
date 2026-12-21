@@ -54,9 +54,57 @@ header.top small { opacity: .85; }
 .totales div { display: flex; justify-content: space-between; } .totales .gran { font-size: 20px; font-weight: 800; }
 .cobro { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
 #error { color: var(--rojo); min-height: 18px; font-size: 13px; }
+/* F9-08: entrada con el PIN de venta de cada usuario */
+#entrar { max-width: 460px; margin: 40px auto; padding: 0 16px; display: grid; gap: 12px; }
+#entrar .quienes { display: grid; gap: 8px; }
+#entrar .quienes button { text-align: left; padding: 12px 14px; font-weight: 600; }
+#entrar .quienes button.sel { border-color: var(--verde); box-shadow: 0 0 0 2px rgba(6,64,43,.18); }
+#entrar .pin { display: flex; gap: 8px; } #entrar .pin input { flex: 1; font-size: 20px; letter-spacing: .3em; text-align: center; }
+#entrarError { color: var(--rojo); min-height: 18px; font-size: 13px; }
 /* Ticket (80 mm, mismo formato que app/pages/ventas/imprimir-ticket.php) */
-#hecho { max-width: 720px; margin: 20px auto; display: grid; justify-items: center; gap: 12px; padding: 0 16px; }
-#hecho .acciones { display: flex; gap: 8px; }
+#hecho { max-width: 900px; margin: 20px auto; display: grid; justify-items: center; gap: 12px; padding: 0 16px; }
+#hecho .acciones { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+/* Factura carta (21-dic-2026, pedido de Erick): mismo formato que app/pages/ventas/imprimir-factura.php, con el modelo de la empresa */
+#carta { width: 100%; max-width: 210mm; background: #fff; color: #000; padding: 44px 32px 28px; box-shadow: 0 4px 16px rgba(0,0,0,.12); box-sizing: border-box;
+    --ri-azul: #52c4a0; --ri-linea: #52c4a0; --ri-borde: #a6a6a6; --ri-head: #d9d9d9; --ri-valor: #f2f2f2;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 11px; line-height: 1.35; }
+#carta * { box-sizing: border-box; }
+#carta[hidden] { display: none; }
+#carta b { font-weight: 700; }
+#carta .ecf-banner { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-align: center; padding: 7px 10px; margin: -8px 0 16px; text-transform: uppercase; }
+#carta .ri-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+#carta .ri-emisor { flex: 1 1 auto; min-width: 0; }
+#carta .ri-logo { display: block; width: auto; height: auto; max-width: min(500px, 100%); max-height: 100px; margin: 0 0 4px; object-fit: contain; object-position: left top; }
+#carta .ri-comercial { color: var(--ri-azul); font-weight: 700; font-size: 15px; text-transform: uppercase; line-height: 1.2; }
+#carta .ri-razon { font-size: 12px; }
+#carta .ri-dir { font-size: 10.5px; }
+#carta .ri-doc { flex: 0 0 auto; max-width: 55%; text-align: right; font-size: 11px; }
+#carta .ri-titulo { color: var(--ri-azul); font-weight: 700; font-size: 19px; margin-bottom: 3px; line-height: 1.2; }
+#carta .ri-sep { border: 0; border-top: 2px solid var(--ri-linea); margin: 14px 0; height: 0; }
+#carta .ri-cliente { font-size: 12px; }
+#carta .ri-tabla { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+#carta .ri-tabla th { background: var(--ri-head); border: 1px solid var(--ri-borde); padding: 4px 6px; font-weight: 700; text-align: center; vertical-align: middle; line-height: 1.15; }
+#carta .ri-tabla td { border: 1px solid var(--ri-borde); padding: 4px 6px; vertical-align: top; }
+#carta .ri-w-cant { width: 9%; } #carta .ri-w-um { width: 11%; } #carta .ri-w-num { width: 12%; } #carta .ri-w-valor { width: 16%; }
+#carta .ri-c { text-align: center; }
+#carta .ri-n { text-align: right; white-space: nowrap; }
+#carta .ri-tabla th.ri-izq { text-align: left; }
+#carta .ri-tabla th.ri-der { text-align: right; }
+#carta .ri-tabla td.ri-n.ri-c { text-align: center; }
+#carta .ri-valor { background: var(--ri-valor); }
+#carta .ri-pie { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+#carta .ri-qr-col, #carta .ri-qr-col * { font-family: 'Times New Roman', Times, serif; }
+#carta .ri-qr-col { flex: 0 0 auto; font-size: 11px; line-height: 1.3; }
+#carta .ri-qr { display: block; width: 90px; height: 90px; margin: 0 0 2px; }
+#carta .ri-qr svg { width: 90px; height: 90px; display: block; }
+#carta .ri-totales { border-collapse: collapse; font-size: 10.5px; margin-left: auto; }
+#carta .ri-totales th { text-align: right; font-weight: 700; padding: 1px 6px; white-space: nowrap; }
+#carta .ri-totales td { border: 1px solid var(--ri-borde); background: var(--ri-valor); text-align: right; padding: 1px 6px; min-width: 140px; white-space: nowrap; }
+#carta .ri-totales tr.ri-total td { font-weight: 700; }
+#carta .ri-leyenda { margin: 40px 0 0; font-style: italic; font-weight: 700; font-size: 11.5px; line-height: 1.4; }
+#carta .ri-firmas { display: flex; justify-content: space-between; gap: 64px; margin: 70px 24px 0; break-inside: avoid; page-break-inside: avoid; }
+#carta .ri-firma { flex: 1 1 0; max-width: 260px; text-align: center; font-size: 11.5px; font-weight: 700; }
+#carta .ri-firma-linea { display: block; border-top: 1px solid #111; margin-bottom: 6px; }
 #ticket { width: 80mm; background: #fff; color: #000; padding: 10px 5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 11px; line-height: 1.3; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
 #ticket * { margin: 0; padding: 0; }
 .tk-head { text-align: center; } .ticket-logo { max-width: 120px; max-height: 80px; margin: 0 auto 6px; display: block; }
@@ -85,6 +133,13 @@ header.top small { opacity: .85; }
     body > *:not(#hecho), #hecho > *:not(#ticket) { display: none !important; }
     #hecho { margin: 0; padding: 0; display: block; }
     #ticket { box-shadow: none; padding: 5mm; width: 80mm; }
+    /* Carta: el botón pone body.imp-carta y el tamaño de página (A4, como la web) antes de imprimir */
+    body:not(.imp-carta) #ticket { display: block !important; }
+    body.imp-carta #hecho > *:not(#carta) { display: none !important; }
+    body.imp-carta #hecho > #carta { display: block !important; box-shadow: none; max-width: 100%; padding: 14mm 1.5mm 0; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    #carta .ri-tabla thead { display: table-header-group; }
+    #carta .ri-tabla tr, #carta .ri-pie { page-break-inside: avoid; break-inside: avoid; }
 }
 @media (max-width: 960px) { #venta { grid-template-columns: 1fr; height: auto; } }
 </style>
@@ -93,12 +148,24 @@ header.top small { opacity: .85; }
 <header class="top">
     <h1 id="titulo">Vender sin conexión</h1>
     <small id="estado"></small>
+    <button type="button" id="cambiarUsr" hidden>Cambiar usuario</button>
     <button type="button" id="cambiarEmp" hidden>Cambiar empresa</button>
     <button type="button" id="cerrar">Cerrar</button>
 </header>
 <div id="avisos"></div>
 
 <section id="empresas"><p>Buscando las empresas de esta computadora…</p></section>
+
+<section id="entrar" hidden>
+    <h2 style="margin:0">¿Quién vende?</h2>
+    <div class="quienes" id="quienes"></div>
+    <div id="pinCaja" hidden>
+        <label for="pinVenta">PIN de venta de <b id="pinNombre"></b></label>
+        <div class="pin"><input id="pinVenta" type="password" inputmode="numeric" maxlength="6" autocomplete="off"><button type="button" class="pri" id="pinEntrar">Entrar</button></div>
+    </div>
+    <div id="entrarError"></div>
+    <small style="color:var(--gris)">Cada usuario pone su PIN de venta en la web, en Mi perfil → PIN de venta. La computadora lo recibe al conectarse.</small>
+</section>
 
 <section id="venta" hidden>
     <div class="panel">
@@ -131,8 +198,9 @@ header.top small { opacity: .85; }
 
 <section id="hecho" hidden>
     <div class="aviso bien" id="hechoMsg"></div>
-    <div class="acciones"><button type="button" class="pri" id="imprimir">Imprimir</button><button type="button" id="nueva">Nueva venta</button></div>
+    <div class="acciones"><button type="button" class="pri" id="imprimir">Imprimir ticket</button><button type="button" class="pri" id="imprimirCarta">Imprimir carta</button><button type="button" id="verCarta">Ver carta</button><button type="button" id="nueva">Nueva venta</button></div>
     <div id="ticket"></div>
+    <div id="carta" hidden></div>
 </section>
 
 <script>
@@ -188,6 +256,9 @@ header.top small { opacity: .85; }
             $('cambiarEmp').hidden = false;
             $('titulo').textContent = 'Vender sin conexión · ' + (c.empresa.nombre_comercial_sistema || c.empresa.nombre_sistema || e.nombre);
             $('vendedor').value = localStorage.getItem('nido_offline_vendedor') || '';
+            // F9-08: con usuarios en la copia, cada quien entra con su PIN de venta y la venta va a su nombre
+            conUsuarios = Array.isArray(c.usuarios);
+            $('vendedor').hidden = conUsuarios;
             var h = c.horas_sin_conexion;
             var lim = c.limites || { aviso_horas: 24, bloqueo_horas: 72 };
             if (h == null || h >= lim.bloqueo_horas) {
@@ -199,9 +270,64 @@ header.top small { opacity: .85; }
             estado();
             pintarProductos();
             pintarCarrito();
-            $('q').focus();
+            if (conUsuarios && !c.vendedor) pedirUsuario(); else { vendedorListo(c.vendedor); $('q').focus(); }
         }).catch(function (err) { $('empresas').innerHTML = '<div class="aviso mal">' + esc(err) + '</div><button type="button" onclick="location.reload()">Volver</button>'; });
     }
+
+    // ---------- F9-08: quién vende ----------
+    var conUsuarios = false, elegido = null;
+    function vendedorListo(v) {
+        $('entrar').hidden = true;
+        $('venta').hidden = false;
+        $('cambiarUsr').hidden = !conUsuarios;
+        if (v) $('cambiarUsr').textContent = 'Vende: ' + v.nombre + ' · Cambiar usuario';
+    }
+    function pedirUsuario(msg) {
+        $('venta').hidden = true;
+        $('hecho').hidden = true;
+        $('cambiarUsr').hidden = true;
+        $('entrar').hidden = false;
+        $('pinCaja').hidden = true;
+        $('entrarError').textContent = msg || '';
+        elegido = null;
+        var lista = copia.usuarios || [];
+        $('quienes').innerHTML = lista.length ? lista.map(function (u) {
+            return '<button type="button" data-id="' + Number(u.id) + '">' + esc(u.nombre) + '</button>';
+        }).join('') : '<div class="aviso mal" style="margin:0">Nadie de esta empresa tiene PIN de venta todavía. Con internet, cada usuario que vende lo pone en la web: Mi perfil → PIN de venta.</div>';
+        if (lista.length === 1) elegir(lista[0]);
+    }
+    function elegir(u) {
+        elegido = u;
+        Array.prototype.forEach.call($('quienes').children, function (b) { b.classList.toggle('sel', b.getAttribute('data-id') === String(u.id)); });
+        $('pinNombre').textContent = u.nombre;
+        $('pinCaja').hidden = false;
+        $('pinVenta').value = '';
+        $('pinVenta').focus();
+    }
+    $('quienes').addEventListener('click', function (ev) {
+        var b = ev.target.closest('button[data-id]');
+        if (!b) return;
+        var u = (copia.usuarios || []).find(function (x) { return String(x.id) === b.getAttribute('data-id'); });
+        if (u) elegir(u);
+    });
+    function entrar() {
+        if (!elegido) return;
+        $('entrarError').textContent = '';
+        $('pinEntrar').disabled = true;
+        invocar('offline_usuario_entrar', { empresa: emp.rnc, id: Number(elegido.id), pin: $('pinVenta').value.trim() }).then(function (r) {
+            vendedorListo(r);
+            $('q').focus();
+        }).catch(function (e) {
+            $('entrarError').textContent = String(e && e.message || e);
+            $('pinVenta').value = '';
+            $('pinVenta').focus();
+        }).finally(function () { $('pinEntrar').disabled = false; });
+    }
+    $('pinEntrar').onclick = entrar;
+    $('pinVenta').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') entrar(); });
+    $('cambiarUsr').onclick = function () {
+        invocar('offline_usuario_salir', { empresa: emp.rnc }).catch(function () {}).then(function () { pedirUsuario(); });
+    };
 
     function estado() {
         var b = copia.bloques || {};
@@ -353,12 +479,16 @@ header.top small { opacity: .85; }
             if (b) b.restantes = Math.max(0, (b.restantes || 0) - 1);
             estado();
             ticket(r);
+            carta(r);
+            $('carta').hidden = true; $('ticket').hidden = false; $('verCarta').textContent = 'Ver carta';
             $('venta').hidden = true;
             $('hecho').hidden = false;
             $('hechoMsg').textContent = r.encf + ' emitido y firmado. Se enviará a la DGII cuando vuelva la conexión.'
                 + (r.devuelta > 0 ? ' Devuelta: RD$ ' + m(r.devuelta) + '.' : '');
         }).catch(function (e) {
-            $('error').textContent = String(e && e.message || e);
+            var txt = String(e && e.message || e);
+            if (conUsuarios && /PIN de venta|ya no puede vender/.test(txt)) { pedirUsuario(txt); return; }
+            $('error').textContent = txt;
         }).finally(function () {
             $('emitir').textContent = 'Cobrar y emitir';
             totales();
@@ -377,7 +507,8 @@ header.top small { opacity: .85; }
         h += '<div class="ticket-name">' + esc(e.nombre_comercial_sistema || e.nombre_sistema) + '</div>';
         if (e.direccion_sistema) h += '<div class="tk-head-line">' + esc(e.direccion_sistema) + '</div>';
         h += '<div class="tk-head-line">RNC: ' + esc(e.rnc_sistema) + '</div>';
-        if (e.numero_sistema) h += '<div class="tk-head-line">Tel.: ' + esc(e.numero_sistema) + '</div>';
+        // Como el ticket de la web: el teléfono solo con los modelos 3 y 4 (Configuración → Modelo de factura)
+        if (e.numero_sistema && r.carta && r.carta.telefono) h += '<div class="tk-head-line">Tel.: ' + esc(e.numero_sistema) + '</div>';
         h += '<div class="tk-estrellas">**************************</div>';
         h += '<div class="tk-head-line tk-head-doc">' + esc(r.documento) + '</div>';
         h += '<div class="tk-head-line">e-NCF: ' + esc(r.encf) + '</div>';
@@ -424,8 +555,76 @@ header.top small { opacity: .85; }
         $('ticket').innerHTML = h;
     }
 
-    $('imprimir').onclick = function () {
+    // Factura carta: mismos datos y orden que la representación impresa de la web (modelo 1.1 de la DGII)
+    function carta(r) {
+        var e = r.empresa || {}, c = r.cliente || {}, t = r.totales || {}, k = r.carta || {};
+        var dmy = function (f) { return f ? f.slice(8, 10) + '-' + f.slice(5, 7) + '-' + f.slice(0, 4) : ''; };
+        var nombre = e.nombre_sistema || '', comercial = (e.nombre_comercial_sistema || '').trim(), razon = '';
+        if (comercial && comercial.toLowerCase() !== nombre.toLowerCase()) razon = nombre; else { comercial = nombre; razon = k.razon_dgii || ''; }
+        var el = $('carta');
+        if (/^#[0-9a-f]{3,8}$/i.test(k.color || '')) { el.style.setProperty('--ri-azul', k.color); el.style.setProperty('--ri-linea', k.color); }
+        var h = '';
+        if (r.prueba) h += '<div class="ecf-banner">Documento de prueba — no tiene validez fiscal</div>';
+        h += '<header class="ri-head"><div class="ri-emisor">';
+        if (r.logo) h += '<img src="' + esc(r.logo) + '" alt="Logo" class="ri-logo">';
+        h += '<div class="ri-comercial">' + esc(comercial) + '</div>';
+        if (razon) h += '<div class="ri-razon">' + esc(razon) + '</div>';
+        if (e.rnc_sistema) h += '<div class="ri-razon">RNC ' + esc(e.rnc_sistema) + '</div>';
+        if (k.telefono && e.numero_sistema) h += '<div class="ri-dir">Tel.: ' + esc(e.numero_sistema) + '</div>';
+        if (e.sucursal_sistema) h += '<div class="ri-dir">Sucursal: ' + esc(e.sucursal_sistema) + '</div>';
+        if (e.direccion_sistema) h += '<div class="ri-dir">' + esc(e.direccion_sistema) + '</div>';
+        h += '<div class="ri-dir"><b>Fecha Emisión:</b> ' + esc(dmy(r.fecha)) + '</div></div>';
+        h += '<div class="ri-doc"><div class="ri-titulo">' + esc(r.documento) + '</div>';
+        h += '<div><b>e-NCF:</b> ' + esc(r.encf) + '</div>';
+        if (r.encf.indexOf('E31') === 0 && r.vence) h += '<div><b>Fecha Vencimiento:</b> ' + esc(dmy(r.vence)) + '</div>';
+        h += '</div></header><hr class="ri-sep">';
+        if (c.nombre || c.rnc) {
+            h += '<div class="ri-cliente">';
+            if (c.nombre) h += '<div><b>Razón Social Cliente:</b> ' + esc(c.nombre) + '</div>';
+            if (c.rnc) h += '<div><b>RNC Cliente:</b> ' + esc(c.rnc) + '</div>';
+            h += '</div><hr class="ri-sep">';
+        }
+        var lineas = r.lineas || [];
+        var conDesc = lineas.some(function (l) { return Number(l.descuento) > 0.0001; });
+        h += '<table class="ri-tabla"><thead><tr><th class="ri-w-cant">Cantidad</th><th class="ri-izq">Descripción</th><th class="ri-w-um">Unidad de Medida</th><th class="ri-w-num">Precio</th>'
+            + (conDesc ? '<th class="ri-w-num">Descuento</th>' : '') + '<th class="ri-w-num">ITBIS</th><th class="ri-w-valor ri-der">Valor</th></tr></thead><tbody>';
+        lineas.forEach(function (l) {
+            var b = rd(l.cantidad * l.precio), d = rd(l.cantidad * l.precio * l.descuento / 100), neto = rd(b - d);
+            var envio = /envio|shipping|delivery|entrega|flete/.test(sinAcentos(l.nombre));
+            var pct = envio ? 0 : Number(l.itebis) || 0;
+            var imp = rd(rd(neto * (1 + pct / 100)) - neto);
+            h += '<tr><td class="ri-c">' + esc(l.cantidad) + '</td><td>' + esc(l.nombre) + '</td><td class="ri-c">' + esc(l.uabrev || '') + '</td>'
+                + '<td class="ri-n ri-c">' + m(l.precio) + '</td>'
+                + (conDesc ? '<td class="ri-n">' + (d > 0.0001 ? m(d) : '') + '</td>' : '')
+                + '<td class="ri-n ri-c">' + (imp > 0.0001 ? m(imp) : 'E') + '</td><td class="ri-n ri-valor">' + m(neto) + '</td></tr>';
+        });
+        h += '</tbody></table><hr class="ri-sep">';
+        h += '<div class="ri-pie"><div class="ri-qr-col"><div class="ri-qr">' + (r.qr_svg || '') + '</div>'
+            + '<div>Código de Seguridad: ' + esc(r.codigo_seguridad) + '</div><div>Fecha Firma: ' + esc(r.fecha_hora_firma) + '</div></div>';
+        var fila = function (a, v, total) { return '<tr' + (total ? ' class="ri-total"' : '') + '><th>' + a + '</th><td>' + v + '</td></tr>'; };
+        h += '<table class="ri-totales">';
+        if (t.gravado > 0.0001) h += fila('Subtotal Gravado:', m(t.gravado));
+        if (t.exento > 0.0001) h += fila('Subtotal Exento:', m(t.exento));
+        h += fila('Total ITBIS:', m(t.itbis)) + fila('Total:', m(t.total), true) + '</table></div>';
+        h += '<p class="ri-leyenda">e-CF emitido en modalidad de Contingencia, el cual podrá ser consultado para su validez fiscal, a partir de las setenta y dos (72) horas.</p>';
+        if (k.firmas) h += '<div class="ri-firmas"><div class="ri-firma"><span class="ri-firma-linea"></span>Entregado por</div><div class="ri-firma"><span class="ri-firma-linea"></span>Recibido por</div></div>';
+        el.innerHTML = h;
+    }
+
+    // El tamaño de la hoja va en una regla @page que se cambia antes de imprimir: 80 mm el ticket, A4 la carta (como la web)
+    function imprimirComo(formato) {
+        var p = $('paginaImpresion');
+        if (!p) { p = document.createElement('style'); p.id = 'paginaImpresion'; document.head.appendChild(p); }
+        p.textContent = formato === 'carta' ? '@media print { @page { margin: 10mm 12mm; size: A4 portrait; } }' : '@media print { @page { margin: 0; size: 80mm auto; } }';
+        document.body.classList.toggle('imp-carta', formato === 'carta'); // solo cuenta al imprimir
         if (esMac) invocar('imprimir').catch(function () { window.print(); }); else window.print();
+    }
+    $('imprimir').onclick = function () { imprimirComo('ticket'); };
+    $('imprimirCarta').onclick = function () { imprimirComo('carta'); };
+    $('verCarta').onclick = function () {
+        var verla = $('carta').hidden;
+        $('carta').hidden = !verla; $('ticket').hidden = verla;
+        this.textContent = verla ? 'Ver ticket' : 'Ver carta';
     };
     $('nueva').onclick = function () {
         carrito = []; cliente = null; ultimo = null;
