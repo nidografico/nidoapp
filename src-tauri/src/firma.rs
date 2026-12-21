@@ -224,6 +224,60 @@ pub fn cert_ventana(app: AppHandle, window: tauri::WebviewWindow) -> Result<Valu
     }))
 }
 
+/// ZIP renombrado a .p12 (20-dic-2026: así llegan algunos certificados): se abre en memoria y se devuelven los .p12/.pfx
+/// que trae. Nada se escribe en disco. Si no es un ZIP, devuelve el archivo tal cual.
+fn desempacar(datos: Vec<u8>) -> Result<Vec<Vec<u8>>, String> {
+    if !datos.starts_with(b"PK\x03\x04") {
+        return Ok(vec![datos]);
+    }
+    const MAX: u64 = 1024 * 1024; // un certificado pesa pocos KB
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(datos)).map_err(|e| format!("El archivo es un ZIP, pero no se pudo abrir: {e}"))?;
+    if zip.len() > 50 {
+        return Err("El archivo es un ZIP con demasiados archivos; descomprímelo y carga el .p12 que trae.".into());
+    }
+    let (mut certs, mut sin_llave) = (Vec::new(), false);
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).map_err(|e| format!("No se pudo leer el ZIP: {e}"))?;
+        let nombre = f.name().to_lowercase();
+        if f.is_dir() || nombre.starts_with("__macosx/") {
+            continue;
+        }
+        if nombre.ends_with(".p12") || nombre.ends_with(".pfx") {
+            if f.size() > MAX {
+                return Err("El .p12 dentro del ZIP es demasiado grande para ser un certificado.".into());
+            }
+            let mut b = Vec::new();
+            std::io::Read::read_to_end(&mut std::io::Read::take(&mut f, MAX + 1), &mut b).map_err(|e| format!("No se pudo leer el ZIP: {e}"))?;
+            if b.len() as u64 > MAX {
+                return Err("El .p12 dentro del ZIP es demasiado grande para ser un certificado.".into());
+            }
+            certs.push(b);
+        } else if [".cer", ".crt", ".pem", ".der"].iter().any(|x| nombre.ends_with(x)) {
+            sin_llave = true;
+        }
+    }
+    if certs.is_empty() {
+        return Err(if sin_llave {
+            "El archivo es un ZIP que trae el certificado, pero no la llave privada (no hay .p12 ni .pfx adentro). Sin la llave no se puede firmar: pide el .p12 a tu autoridad certificadora o expórtalo desde la computadora donde se generó.".into()
+        } else {
+            "El archivo es un ZIP y no trae ningún certificado .p12 o .pfx.".into()
+        });
+    }
+    Ok(certs)
+}
+
+/// Importa el archivo elegido: un .p12/.pfx, o el que venga dentro de un ZIP (prueba cada uno con la contraseña).
+fn importar_archivo(datos: Vec<u8>, clave: &str) -> Result<Llave, String> {
+    let mut ultimo = String::new();
+    for p12 in desempacar(datos)? {
+        match importar(&p12, clave) {
+            Ok(l) => return Ok(l),
+            Err(e) => ultimo = e,
+        }
+    }
+    Err(ultimo)
+}
+
 /// Quita del sistema un certificado si ninguna otra empresa lo usa.
 fn quitar_si_libre(g: &Value, huella: &str, salvo: &str) {
     if !huella_en_uso(g, huella, salvo) {
@@ -247,7 +301,7 @@ pub fn cert_importar(app: AppHandle, window: tauri::WebviewWindow, p12_b64: Stri
         Some(crate::pin::nuevo_registro(&pin)?)
     };
     let p12 = B64.decode(p12_b64.trim()).map_err(|_| "El archivo no se pudo leer".to_string())?;
-    let nueva = importar(&p12, &clave)?;
+    let nueva = importar_archivo(p12, &clave)?;
     if nueva.es_exportable() {
         let _ = borrar(nueva);
         return Err("El sistema dejó la llave exportable; no se guardó. Avísale a soporte.".into());
@@ -485,6 +539,25 @@ mod pruebas_empresas {
         assert!(rnc_valido("1234567890").is_err());
         assert!(rnc_valido("13112345X").is_err());
         assert!(rnc_valido("131/12345/6").is_err());
+    }
+
+    fn zip_con(archivos: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (n, b) in archivos {
+            w.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut w, b).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn saca_el_p12_de_un_zip() {
+        let z = zip_con(&[("__MACOSX/x.p12", b"no"), ("leeme.txt", b"hola"), ("Certificado/identity.P12", b"p12-falso")]);
+        assert_eq!(desempacar(z).unwrap(), vec![b"p12-falso".to_vec()]);
+        assert_eq!(desempacar(b"0\x82datos".to_vec()).unwrap(), vec![b"0\x82datos".to_vec()], "un .p12 normal pasa igual");
+        let e = desempacar(zip_con(&[("cert.cer", b"x")])).unwrap_err();
+        assert!(e.contains("no la llave privada"), "{e}");
+        assert!(desempacar(zip_con(&[("leeme.txt", b"x")])).unwrap_err().contains("no trae ningún certificado"));
     }
 
     #[test]
