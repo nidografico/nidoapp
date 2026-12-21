@@ -228,6 +228,9 @@ pub fn cert_ventana(app: AppHandle, window: tauri::WebviewWindow) -> Result<Valu
 /// que trae. Nada se escribe en disco. Si no es un ZIP, devuelve el archivo tal cual.
 fn desempacar(datos: Vec<u8>) -> Result<Vec<Vec<u8>>, String> {
     if !datos.starts_with(b"PK\x03\x04") {
+        if let Some(e) = no_es_certificado(&datos) {
+            return Err(e);
+        }
         return Ok(vec![datos]);
     }
     const MAX: u64 = 1024 * 1024; // un certificado pesa pocos KB
@@ -235,12 +238,20 @@ fn desempacar(datos: Vec<u8>) -> Result<Vec<Vec<u8>>, String> {
     if zip.len() > 50 {
         return Err("El archivo es un ZIP con demasiados archivos; descomprímelo y carga el .p12 que trae.".into());
     }
-    let (mut certs, mut sin_llave) = (Vec::new(), false);
+    let (mut certs, mut sin_llave, mut office) = (Vec::new(), false, "");
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).map_err(|e| format!("No se pudo leer el ZIP: {e}"))?;
         let nombre = f.name().to_lowercase();
         if f.is_dir() || nombre.starts_with("__macosx/") {
             continue;
+        }
+        // Un documento de Office (.xlsx, .docx, .pptx) por dentro también es un ZIP
+        if nombre.starts_with("xl/") {
+            office = "de Excel";
+        } else if nombre.starts_with("word/") {
+            office = "de Word";
+        } else if nombre.starts_with("ppt/") {
+            office = "de PowerPoint";
         }
         if nombre.ends_with(".p12") || nombre.ends_with(".pfx") {
             if f.size() > MAX {
@@ -256,6 +267,9 @@ fn desempacar(datos: Vec<u8>) -> Result<Vec<Vec<u8>>, String> {
             sin_llave = true;
         }
     }
+    if certs.is_empty() && !office.is_empty() {
+        return Err(format!("Este archivo es un documento {office} con otro nombre, no un certificado. Busca el .p12 o .pfx que te entregó tu autoridad certificadora (por ejemplo, en el correo con que te lo enviaron)."));
+    }
     if certs.is_empty() {
         return Err(if sin_llave {
             "El archivo es un ZIP que trae el certificado, pero no la llave privada (no hay .p12 ni .pfx adentro). Sin la llave no se puede firmar: pide el .p12 a tu autoridad certificadora o expórtalo desde la computadora donde se generó.".into()
@@ -264,6 +278,30 @@ fn desempacar(datos: Vec<u8>) -> Result<Vec<Vec<u8>>, String> {
         });
     }
     Ok(certs)
+}
+
+/// Reconoce archivos que claramente no son un .p12 (21-dic-2026: a la madre le pasó con un Excel renombrado).
+/// Un .p12 es DER: empieza con 0x30 (SEQUENCE). Devuelve el motivo en palabras, o None si puede ser un certificado.
+fn no_es_certificado(d: &[u8]) -> Option<String> {
+    let fin = " Busca el .p12 o .pfx que te entregó tu autoridad certificadora.";
+    let que = if d.starts_with(b"%PDF") {
+        "un PDF"
+    } else if d.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
+        "un documento de Office antiguo (Excel o Word)"
+    } else if d.starts_with(b"\x89PNG") || d.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "una imagen"
+    } else if d.starts_with(b"-----BEGIN") || d.starts_with(b"\xEF\xBB\xBF-----BEGIN") {
+        return Some("Este archivo es un certificado en texto (PEM), sin la llave privada en el formato que se necesita. Carga el .p12 o .pfx, que trae el certificado y su llave juntos.".into());
+    } else if d.starts_with(b"Rar!") || d.starts_with(b"7z\xBC\xAF") {
+        return Some("Este archivo está comprimido (RAR o 7z). Descomprímelo y carga el .p12 o .pfx que trae.".into());
+    } else if d.is_empty() {
+        return Some("El archivo está vacío.".into());
+    } else if d[0] != 0x30 {
+        "otro tipo de archivo"
+    } else {
+        return None;
+    };
+    Some(format!("Este archivo es {que}, no un certificado.{fin}"))
 }
 
 /// Importa el archivo elegido: un .p12/.pfx, o el que venga dentro de un ZIP (prueba cada uno con la contraseña).
@@ -558,6 +596,15 @@ mod pruebas_empresas {
         let e = desempacar(zip_con(&[("cert.cer", b"x")])).unwrap_err();
         assert!(e.contains("no la llave privada"), "{e}");
         assert!(desempacar(zip_con(&[("leeme.txt", b"x")])).unwrap_err().contains("no trae ningún certificado"));
+        // 21-dic-2026: archivos que no son certificados se nombran
+        let xlsx = zip_con(&[("[Content_Types].xml", b"<?xml"), ("xl/workbook.xml", b"<?xml")]);
+        assert!(desempacar(xlsx).unwrap_err().contains("documento de Excel"));
+        assert!(desempacar(zip_con(&[("word/document.xml", b"<?xml")])).unwrap_err().contains("documento de Word"));
+        assert!(desempacar(b"%PDF-1.7".to_vec()).unwrap_err().contains("un PDF"));
+        assert!(desempacar(b"-----BEGIN CERTIFICATE-----".to_vec()).unwrap_err().contains("PEM"));
+        assert!(desempacar(vec![0xD0, 0xCF, 0x11, 0xE0, 1]).unwrap_err().contains("Office antiguo"));
+        assert!(desempacar(b"hola".to_vec()).unwrap_err().contains("otro tipo de archivo"));
+        assert!(desempacar(vec![]).unwrap_err().contains("vacío"));
     }
 
     #[test]
