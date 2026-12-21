@@ -35,7 +35,27 @@ fn err_win(paso: &str, e: windows::core::Error) -> Error {
 impl LlaveWindows {
     /// Importa un P12. `guardar = true` lo deja en el almacén Personal del usuario (uso real);
     /// `false` lo usa solo mientras viva este objeto (pruebas: no deja nada en la PC).
+    ///
+    /// Si Windows no entiende cómo viene empaquetado el P12 (p. ej. 0x80092002, «error de codificación»: P12 de
+    /// algunas autoridades certificadoras), se abre en memoria y se vuelve a empaquetar en el formato clásico
+    /// (3DES + MAC SHA-1) con una contraseña temporal, y se intenta una sola vez más. Nada se escribe en disco.
     pub fn importar_p12(p12: &[u8], clave: &str, guardar: bool) -> Result<Self, Error> {
+        match Self::importar_directo(p12, clave, guardar) {
+            Ok(l) => Ok(l),
+            Err(original) => {
+                let temporal = "asistorapp-importar";
+                let texto = |e: &Error| match e {
+                    Error::Llave(m) | Error::Firma(m) | Error::XmlInvalido(m) => m.clone(),
+                };
+                let compatible = crate::p12::a_formato_compatible(p12, clave, temporal)
+                    // Si tampoco se puede abrir aquí, casi siempre es la contraseña: se muestran los dos motivos.
+                    .map_err(|e| Error::Llave(format!("{} · {}", texto(&original), texto(&e))))?;
+                Self::importar_directo(&compatible, temporal, guardar)
+            }
+        }
+    }
+
+    fn importar_directo(p12: &[u8], clave: &str, guardar: bool) -> Result<Self, Error> {
         let blob = CRYPT_INTEGER_BLOB { cbData: p12.len() as u32, pbData: p12.as_ptr() as *mut u8 };
         let clave_w = texto_ancho(clave);
         // Sin CRYPT_EXPORTABLE: la llave queda no exportable.
