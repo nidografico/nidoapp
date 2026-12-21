@@ -1,0 +1,16 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "certificado",
+    "description": "Pantalla local del certificado: cargar y quitar",
+    "windows": [
+        "certificado"
+    ],
+    "permissions": [
+        "core:default",
+        "allow-cert-estado",
+        "allow-cert-importar",
+        "allow-cert-borrar",
+        "allow-cert-firmar-portal",
+        "allow-cerrar-certificado"
+    ]
+}
