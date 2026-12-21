@@ -19,6 +19,12 @@ use tauri::{webview::DownloadEvent, LogicalSize};
 use tauri_plugin_opener::OpenerExt;
 
 mod ia; // 22-nov-2026: asistente local (Ollama) — ver src/ia.rs
+#[cfg(any(windows, target_os = "macos"))]
+mod firma; // 20-dic-2026: firma e-CF con el certificado de esta computadora — ver src/firma.rs
+#[cfg(any(windows, target_os = "macos"))]
+mod dgii; // 20-dic-2026: semilla y token de la DGII desde esta computadora — ver src/dgii.rs
+#[cfg(any(windows, target_os = "macos"))]
+mod pin; // 20-dic-2026: PIN de la app para firmar — ver src/pin.rs
 
 const BASE: &str = include_str!("../../app.json");
 const INIT: &str = include_str!("init.js");
@@ -518,7 +524,23 @@ pub fn run() {
         ia::ia_chat,
         ia::ia_guardar,
         ia::ia_descargar,
-        ia::ia_instalar_ollama
+        ia::ia_instalar_ollama,
+        firma::abrir_certificado,
+        firma::cerrar_certificado,
+        firma::cert_estado,
+        firma::cert_importar,
+        firma::cert_borrar,
+        firma::cert_firmar_portal,
+        firma::firmar_ecf,
+        dgii::dgii_autenticar,
+        dgii::dgii_token_estado,
+        dgii::dgii_enviar,
+        dgii::dgii_consultar,
+        dgii::dgii_directorio,
+        pin::pin_estado,
+        pin::pin_verificar,
+        pin::pin_bloquear,
+        pin::cerrar_pin
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![leer_config, abrir_enlace]);
