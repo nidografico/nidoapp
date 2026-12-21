@@ -24,6 +24,7 @@ const COMANDOS: &[&str] = &[
     "abrir_certificado",
     "cerrar_certificado",
     "cert_estado",
+    "cert_ventana",
     "cert_importar",
     "cert_borrar",
     "cert_firmar_portal",
