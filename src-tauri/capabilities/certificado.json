@@ -12,6 +12,8 @@
         "allow-cert-importar",
         "allow-cert-borrar",
         "allow-cert-firmar-portal",
-        "allow-cerrar-certificado"
+        "allow-cerrar-certificado",
+        "allow-reglas-firma",
+        "allow-reglas-firma-guardar"
     ]
 }
