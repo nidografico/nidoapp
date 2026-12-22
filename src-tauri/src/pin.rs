@@ -1,7 +1,13 @@
 // PIN de la app para firmar (F3-04, decisiones del 20-dic-2026):
 // - Obligatorio: se crea al cargar el certificado (6 dígitos o más). Se guarda solo su huella PBKDF2-SHA256 con sal.
 // - Se escribe SOLO en la ventana local «pin» (ui/pin.html), nunca en el panel: así el servidor no puede verlo ni repetirlo.
-// - Una vez correcto, autoriza firmar durante 1 hora (en memoria: cerrar la app la borra).
+// - Una vez correcto, autoriza firmar el tiempo que escogió el DUEÑO del certificado (en memoria: cerrar la app la borra).
+// 22-dic-2026 (carta INDOTEL DE-0004008-26, art. 7.2 c de la Res. 067-2025, control exclusivo del firmante):
+//   * Las reglas de firma automática las define y cambia SOLO el dueño, en la ventana local «Certificado» y con su PIN
+//     (reglas_firma_guardar). El panel no puede leerlas para cambiarlas ni pedir firmas fuera de ellas.
+//   * Ese tiempo vale para lo que pide el panel (servidor). Lo que se hace en las ventanas locales de la app (venta sin
+//     conexión, archivo del portal) y la semilla de la DGII siguen con 1 hora (LOCAL).
+//   * Anulaciones (ANECF) y aprobaciones comerciales (ACECF) piden el PIN siempre (pedir_pin).
 // - 5 fallos seguidos bloquean 15 minutos (queda guardado: cerrar la app no lo salta).
 // - Olvido: volver a cargar el certificado con la contraseña del P12 y elegir un PIN nuevo.
 use crate::firma;
@@ -15,12 +21,23 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const VENTANA: &str = "pin";
 const ITERACIONES: u32 = 210_000;
-const AUTORIZA: Duration = Duration::from_secs(60 * 60);
+/// Opciones de firma automática que puede escoger el dueño (minutos; 0 = pedir el PIN cada vez). Sin escoger: 60.
+pub(crate) const OPCIONES_MIN: &[(u64, &str)] = &[
+    (0, "Pedir el PIN cada vez"),
+    (15, "15 minutos"),
+    (60, "1 hora"),
+    (240, "4 horas"),
+    (720, "Todo el día (12 horas)"),
+];
+const REGLA_INICIAL: u64 = 60;
+const LOCAL: Duration = Duration::from_secs(60 * 60);
 const MAX_FALLOS: u64 = 5;
 const BLOQUEO_SEG: u64 = 15 * 60;
 const ESPERA_PIN: Duration = Duration::from_secs(120);
 
-static AUTORIZADO_HASTA: Mutex<Option<Instant>> = Mutex::new(None);
+static AUTORIZADO_HASTA: Mutex<Option<Instant>> = Mutex::new(None); // lo que pide el panel (regla del dueño)
+static LOCAL_HASTA: Mutex<Option<Instant>> = Mutex::new(None); // ventanas locales de la app y la semilla
+static MOTIVO: Mutex<String> = Mutex::new(String::new()); // qué se va a firmar (lo muestra la ventana del PIN)
 static ESPERANDO: Mutex<Vec<Sender<bool>>> = Mutex::new(Vec::new());
 
 fn ahora_seg() -> u64 {
@@ -56,20 +73,39 @@ fn iguales(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-pub(crate) fn autorizar_ahora() {
+/// Minutos de firma automática que escogió el dueño (guardado en certificado.json → reglas).
+pub(crate) fn regla_min(app: &AppHandle) -> u64 {
+    let v = firma::leer_guardado(app).pointer("/reglas/autoriza_min").and_then(|v| v.as_u64()).unwrap_or(REGLA_INICIAL);
+    if OPCIONES_MIN.iter().any(|(m, _)| *m == v) { v } else { REGLA_INICIAL }
+}
+
+pub(crate) fn autorizar_ahora(app: &AppHandle) {
+    let regla = regla_min(app);
     if let Ok(mut g) = AUTORIZADO_HASTA.lock() {
-        *g = Some(Instant::now() + AUTORIZA);
+        *g = if regla == 0 { None } else { Some(Instant::now() + Duration::from_secs(regla * 60)) };
+    }
+    if let Ok(mut g) = LOCAL_HASTA.lock() {
+        *g = Some(Instant::now() + LOCAL);
     }
 }
 
-pub(crate) fn minutos_autorizado() -> u64 {
-    AUTORIZADO_HASTA
-        .lock()
+fn minutos(m: &Mutex<Option<Instant>>) -> u64 {
+    m.lock()
         .ok()
         .and_then(|g| *g)
         .and_then(|h| h.checked_duration_since(Instant::now()))
         .map(|d| d.as_secs().div_ceil(60))
         .unwrap_or(0)
+}
+
+/// Minutos que le quedan a la firma automática de lo que pide el panel.
+pub(crate) fn minutos_autorizado() -> u64 {
+    minutos(&AUTORIZADO_HASTA)
+}
+
+/// Minutos que le quedan a la autorización de las ventanas locales (venta sin conexión, portal, semilla).
+pub(crate) fn minutos_local() -> u64 {
+    minutos(&LOCAL_HASTA)
 }
 
 fn avisar_esperando(ok: bool) {
@@ -80,11 +116,27 @@ fn avisar_esperando(ok: bool) {
     }
 }
 
-/// Llamar desde un hilo que puede esperar (no el principal). Si no hay autorización vigente, abre la ventana del PIN y
-/// espera hasta 2 minutos a que la persona lo escriba.
-pub(crate) fn asegurar_autorizado(app: &AppHandle) -> Result<(), String> {
+/// Llamar desde un hilo que puede esperar (no el principal). Lo que pide el panel: si la regla del dueño no tiene tiempo
+/// vigente, abre la ventana del PIN y espera hasta 2 minutos a que la persona lo escriba.
+pub(crate) fn asegurar_autorizado(app: &AppHandle, motivo: &str) -> Result<(), String> {
     if minutos_autorizado() > 0 {
         return Ok(());
+    }
+    pedir_pin(app, motivo)
+}
+
+/// Ventanas locales de la app (venta sin conexión, archivo del portal) y la semilla de la DGII.
+pub(crate) fn asegurar_local(app: &AppHandle, motivo: &str) -> Result<(), String> {
+    if minutos_local() > 0 {
+        return Ok(());
+    }
+    pedir_pin(app, motivo)
+}
+
+/// Pide el PIN aunque haya autorización vigente (anulaciones y aprobaciones comerciales, o la regla «cada vez»).
+pub(crate) fn pedir_pin(app: &AppHandle, motivo: &str) -> Result<(), String> {
+    if let Ok(mut m) = MOTIVO.lock() {
+        *m = motivo.to_string();
     }
     let guardado = firma::leer_guardado(app);
     if guardado.get("pin").is_none() {
@@ -109,7 +161,7 @@ fn abrir_ventana(app: &AppHandle) {
     }
     if let Ok(w) = WebviewWindowBuilder::new(app, VENTANA, WebviewUrl::App("pin.html".into()))
         .title("PIN para firmar")
-        .inner_size(380.0, 420.0)
+        .inner_size(380.0, 480.0)
         .resizable(false)
         .always_on_top(true)
         .center()
@@ -142,6 +194,8 @@ pub fn pin_estado(app: AppHandle) -> Value {
         "tiene_pin": !p.is_null(),
         "autorizado_min": minutos_autorizado(),
         "bloqueado_seg": bloqueado,
+        "regla_min": regla_min(&app),
+        "motivo": MOTIVO.lock().map(|m| m.clone()).unwrap_or_default(),
         "fallos": p.get("fallos").and_then(|v| v.as_u64()).unwrap_or(0),
     })
 }
@@ -150,7 +204,10 @@ pub fn pin_estado(app: AppHandle) -> Value {
 pub fn pin_verificar(app: AppHandle, window: tauri::WebviewWindow, pin: String) -> Result<Value, String> {
     exigir_ventana_pin(&window)?;
     verificar(&app, &pin)?;
-    autorizar_ahora();
+    autorizar_ahora(&app);
+    if let Ok(mut m) = MOTIVO.lock() {
+        m.clear();
+    }
     crate::offline::al_verificar_pin(&app, &pin); // F9-02: abre la copia local para vender sin conexión
     avisar_esperando(true);
     let _ = window.close();
@@ -196,6 +253,9 @@ pub fn pin_bloquear() {
     if let Ok(mut g) = AUTORIZADO_HASTA.lock() {
         *g = None;
     }
+    if let Ok(mut g) = LOCAL_HASTA.lock() {
+        *g = None;
+    }
     crate::offline::cerrar_todas();
 }
 
@@ -206,9 +266,50 @@ pub fn cerrar_pin(app: AppHandle) {
     }
 }
 
+/// Reglas de firma automática, para la ventana local «Certificado».
+#[tauri::command]
+pub fn reglas_firma(app: AppHandle, window: tauri::WebviewWindow) -> Result<Value, String> {
+    firma::exigir_ventana_local_pub(&window)?;
+    Ok(json!({
+        "regla_min": regla_min(&app),
+        "opciones": OPCIONES_MIN.iter().map(|(m, t)| json!({ "min": m, "texto": t })).collect::<Vec<_>>(),
+        "siempre_pin": ["Anulaciones de e-NCF (ANECF)", "Aprobación comercial (ACECF)"],
+    }))
+}
+
+/// Cambia la regla de firma automática. Solo el dueño: ventana local «Certificado» y su PIN.
+#[tauri::command]
+pub fn reglas_firma_guardar(app: AppHandle, window: tauri::WebviewWindow, regla_min: u64, pin: String) -> Result<Value, String> {
+    firma::exigir_ventana_local_pub(&window)?;
+    if !OPCIONES_MIN.iter().any(|(m, _)| *m == regla_min) {
+        return Err("Esa opción no existe.".into());
+    }
+    verificar(&app, &pin)?;
+    let mut g = firma::leer_guardado(&app);
+    g["reglas"] = json!({ "autoriza_min": regla_min, "cambiada": ahora_seg() });
+    firma::escribir_guardado(&app, &g)?;
+    // Lo que ya estaba autorizado no puede durar más que la regla nueva
+    if let Ok(mut a) = AUTORIZADO_HASTA.lock() {
+        let tope = Instant::now() + Duration::from_secs(regla_min * 60);
+        *a = match *a {
+            _ if regla_min == 0 => None,
+            Some(h) if h > tope => Some(tope),
+            otro => otro,
+        };
+    }
+    firma::anotar_regla(&app, regla_min);
+    reglas_firma(app, window)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn las_opciones_de_firma_automatica_incluyen_cada_vez_y_la_inicial() {
+        assert!(OPCIONES_MIN.iter().any(|(m, _)| *m == 0));
+        assert!(OPCIONES_MIN.iter().any(|(m, _)| *m == REGLA_INICIAL));
+    }
 
     #[test]
     fn pin_debe_ser_de_6_digitos_y_no_obvio() {
