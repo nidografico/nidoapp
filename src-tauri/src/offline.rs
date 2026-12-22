@@ -720,8 +720,8 @@ pub(crate) fn al_verificar_pin(app: &AppHandle, pin: &str) {
 /// La copia abierta, para la pantalla de venta sin conexión (F9-04). Pide el PIN si hace falta.
 pub(crate) fn copia_abierta(app: &AppHandle, empresa: &str) -> Result<Value, String> {
     let rnc = empresa_con_cert(app, empresa)?;
-    if abierta(&rnc).is_none() || crate::pin::minutos_autorizado() == 0 {
-        crate::pin::asegurar_autorizado(app)?;
+    if abierta(&rnc).is_none() || crate::pin::minutos_local() == 0 {
+        crate::pin::asegurar_local(app, "Abrir la venta sin conexión")?;
     }
     let p = abierta(&rnc).ok_or("La copia de esta computadora no se abre con este PIN. Un administrador puede abrirla desde el panel con conexión.")?;
     leer_copia(&base_de(app, &rnc)?, &p)
@@ -791,7 +791,7 @@ pub fn offline_estado(app: AppHandle, empresa: String) -> Value {
     match abrir_base(&ruta) {
         Ok(c) => {
             let mut e = estado_base(&c);
-            e["abierta"] = json!(abierta(&rnc).is_some() && crate::pin::minutos_autorizado() > 0);
+            e["abierta"] = json!(abierta(&rnc).is_some() && crate::pin::minutos_local() > 0);
             e
         }
         Err(err) => json!({ "tiene_copia": false, "error": err }),
@@ -854,6 +854,38 @@ pub fn cerrar_venta_offline(app: AppHandle) {
     if let Some(w) = app.get_webview_window(VENTANA_VENTA) {
         let _ = w.close();
     }
+}
+
+/// 21-dic-2026 (Erick: «me dijo que debía descargar»): el panel anota si esta PC quedó lista para vender sin internet y,
+/// si no, por qué (falta el certificado, espera aprobación, sin e-NCF…). La venta sin internet lo muestra cuando no hay
+/// copia. No lleva nada secreto: textos y cantidades.
+#[tauri::command]
+pub fn offline_motivo_guardar(app: AppHandle, empresa: String, estado: Value) -> Result<(), String> {
+    let rnc = crate::firma::rnc_valido(&empresa)?;
+    let ruta = carpeta(&app)?.join("motivos.json");
+    let mut todo: Value = std::fs::read_to_string(&ruta).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({}));
+    if !todo.is_object() {
+        todo = json!({});
+    }
+    let texto = |k: &str, max: usize| -> Value { json!(estado.get(k).and_then(|v| v.as_str()).unwrap_or("").chars().take(max).collect::<String>()) };
+    let num = |k: &str| -> Value { json!(estado.get(k).and_then(|v| v.as_i64()).unwrap_or(0)) };
+    todo[rnc.as_str()] = json!({
+        "listo": estado.get("listo").and_then(|v| v.as_bool()).unwrap_or(false),
+        "texto": texto("texto", 400),
+        "nombre": texto("nombre", 150),
+        "e32": num("e32"),
+        "e31": num("e31"),
+        "en": chrono::Local::now().to_rfc3339(),
+    });
+    std::fs::write(&ruta, todo.to_string()).map_err(|e| e.to_string())
+}
+
+/// Lo que anotó el panel por empresa (offline_motivo_guardar), para la ventana de venta sin internet.
+#[tauri::command]
+pub fn offline_motivos(app: AppHandle, window: tauri::WebviewWindow) -> Result<Value, String> {
+    exigir_ventana_venta(&window)?;
+    let ruta = carpeta(&app)?.join("motivos.json");
+    Ok(std::fs::read_to_string(&ruta).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({})))
 }
 
 /// Empresas de esta PC que pueden vender sin conexión (con certificado y copia), sin abrir nada.
@@ -969,7 +1001,7 @@ pub async fn offline_ventas_por_subir(app: AppHandle, empresa: String) -> Result
             return Ok(json!({ "ventas": [], "pendientes": 0 }));
         }
         if abierta(&rnc).is_none() {
-            crate::pin::asegurar_autorizado(&app)?;
+            crate::pin::asegurar_local(&app, "Subir las ventas hechas sin conexión")?;
         }
         let p = abierta(&rnc).ok_or("Las ventas de esta computadora no se abren con este PIN. Un administrador puede abrirlas con la llave de rescate.")?;
         Ok(json!({ "ventas": ventas_por_subir(&c, &p, 20)?, "pendientes": ventas_pendientes(&c) }))
