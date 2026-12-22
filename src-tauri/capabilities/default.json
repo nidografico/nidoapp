@@ -53,6 +53,11 @@
         "allow-offline-ventas-por-subir",
         "allow-offline-ventas-subidas",
         "allow-offline-retirar",
-        "allow-abrir-venta-offline"
+        "allow-abrir-venta-offline",
+        "allow-offline-motivo-guardar",
+        "allow-impresora-lista",
+        "allow-impresora-guardar",
+        "allow-imprimir-ticket",
+        "allow-imprimir-prueba"
     ]
 }
