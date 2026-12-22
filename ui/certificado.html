@@ -24,7 +24,7 @@ h2 { margin: 0; font-size: 14px; }
 dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
 dt { color: var(--sub); } dd { margin: 0; font-weight: 600; word-break: break-all; }
 label { display: grid; gap: 4px; font-weight: 600; font-size: 13px; }
-input[type=file], input[type=password] { font: inherit; padding: 9px 10px; border: 1px solid var(--linea); border-radius: 10px; background: #fff; }
+input[type=file], input[type=password], select { font: inherit; padding: 9px 10px; border: 1px solid var(--linea); border-radius: 10px; background: #fff; }
 .pie { display: flex; gap: 8px; justify-content: space-between; }
 button { border: 1px solid var(--linea); background: #fff; border-radius: 12px; padding: 11px 14px; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
 button:hover:not(:disabled) { background: var(--suave); }
@@ -44,7 +44,7 @@ button.peligro { color: var(--mal); }
 .fila button { padding: 7px 10px; }
 @media (prefers-color-scheme: dark) {
   :root { --tinta: #f2f4f7; --sub: #98a2b3; --linea: #344054; --suave: #1d2939; --fondo: #0c111d; }
-  section, button, input[type=file], input[type=password] { background: #101828; color: var(--tinta); }
+  section, button, input[type=file], input[type=password], select { background: #101828; color: var(--tinta); }
   header .ico, button.pri { background: #f2f4f7; color: #101828; border-color: #f2f4f7; }
   button.pri:hover:not(:disabled) { background: #d0d5dd; }
 }
@@ -80,8 +80,22 @@ button.peligro { color: var(--mal); }
         <label id="pin2Lbl">Repite el PIN
             <input type="password" id="pin2" inputmode="numeric" autocomplete="new-password">
         </label>
-        <p class="nota" id="notaPin">La app te pedirá este PIN antes de firmar; vale 1 hora y sirve para todas las empresas de esta computadora. El sistema guarda el certificado de forma que la llave privada no se puede copiar.</p>
+        <p class="nota" id="notaPin">La app te pedirá este PIN antes de firmar (por cuánto tiempo lo decides tú en «Firma automática») y sirve para todas las empresas de esta computadora. El sistema guarda el certificado de forma que la llave privada no se puede copiar.</p>
         <div><button type="button" class="pri" id="cargar">Guardar para esta empresa</button></div>
+    </section>
+
+    <section id="secReglas" hidden>
+        <h2>Firma automática</h2>
+        <p class="nota">Después de escribir tu PIN, la app firma sola lo que mande el sistema durante el tiempo que escojas aquí. Solo tú
+            puedes cambiarlo, desde esta pantalla y con tu PIN; el sistema no puede cambiarlo ni pedir firmas fuera de esta regla.</p>
+        <label>Después del PIN, firmar sola durante
+            <select id="regla"></select>
+        </label>
+        <p class="nota" id="reglaSiempre"></p>
+        <label>Tu PIN para confirmar
+            <input type="password" id="reglaPin" inputmode="numeric" autocomplete="current-password">
+        </label>
+        <div><button type="button" id="reglaGuardar">Guardar regla</button></div>
     </section>
 
     <section id="secPortal">
@@ -127,7 +141,7 @@ button.peligro { color: var(--mal); }
                 + '<dt>Titular</dt><dd>' + esc(e.sujeto) + '</dd>'
                 + '<dt>Vence</dt><dd>' + esc(e.vence) + '</dd>'
                 + '<dt>Huella</dt><dd>' + esc(e.huella) + '</dd>'
-                + '<dt>Firma</dt><dd>' + (d.pin && d.pin.autorizado_min ? 'autorizada ' + d.pin.autorizado_min + ' min más' : 'pide el PIN') + '</dd></dl>';
+                + '<dt>Firma</dt><dd>' + (d.pin && d.pin.autorizado_min ? 'automática ' + d.pin.autorizado_min + ' min más' : 'pide el PIN') + (d.pin && d.pin.regla_min === 0 ? ' · regla: PIN cada vez' : '') + '</dd></dl>';
         } else {
             $('actual').innerHTML = '<span class="estado">Sin certificado para esta empresa</span>' + (e && e.error ? '<p class="nota" style="margin-top:8px">' + esc(e.error) + '</p>' : '');
         }
@@ -146,7 +160,26 @@ button.peligro { color: var(--mal); }
                 + '<button type="button" class="peligro" data-rnc="' + esc(c.rnc) + '">Quitar</button></div>';
         }).join('');
     }
-    function recargar() { return invocar('cert_ventana').then(pintar).catch(fallo); }
+    function recargar() { return invocar('cert_ventana').then(pintar).then(reglas).catch(fallo); }
+    // 22-dic-2026 (carta INDOTEL DE-0004008-26): las reglas de firma automática las pone solo el dueño, aquí y con su PIN
+    function reglas() {
+        if (!pinCreado()) { $('secReglas').hidden = true; return; }
+        return invocar('reglas_firma').then(function (r) {
+            $('secReglas').hidden = false;
+            $('regla').innerHTML = r.opciones.map(function (o) {
+                return '<option value="' + o.min + '"' + (o.min === r.regla_min ? ' selected' : '') + '>' + esc(o.texto) + '</option>';
+            }).join('');
+            $('reglaSiempre').textContent = 'Siempre piden el PIN, aunque la firma automática esté encendida: ' + r.siempre_pin.join(' y ') + '.';
+        }).catch(function () { $('secReglas').hidden = true; });
+    }
+    $('reglaGuardar').onclick = function () {
+        var b = $('reglaGuardar'); b.disabled = true;
+        invocar('reglas_firma_guardar', { reglaMin: Number($('regla').value), pin: $('reglaPin').value }).then(function () {
+            $('reglaPin').value = '';
+            aviso('Regla guardada. Solo se puede cambiar aquí, con tu PIN.', true);
+            return recargar();
+        }).catch(fallo).then(function () { b.disabled = false; });
+    };
     window.recargar = function () { aviso(''); recargar(); };
     function leerBase64(archivo) {
         return new Promise(function (ok, mal) {
