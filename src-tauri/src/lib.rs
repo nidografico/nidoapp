@@ -29,6 +29,8 @@ mod pin; // 20-dic-2026: PIN de la app para firmar — ver src/pin.rs
 mod offline; // 21-dic-2026 (F9-02): copia local para vender sin internet — ver src/offline.rs
 #[cfg(any(windows, target_os = "macos"))]
 mod venta; // 21-dic-2026 (F9-04): arma el e-CF E31/E32 de la venta sin internet — ver src/venta.rs
+#[cfg(any(windows, target_os = "macos"))]
+mod impresora; // 22-dic-2026: ticket directo a la impresora POS, sin la ventana de imprimir — ver src/impresora.rs
 
 const BASE: &str = include_str!("../../app.json");
 const INIT: &str = include_str!("init.js");
@@ -546,6 +548,8 @@ pub fn run() {
         pin::pin_verificar,
         pin::pin_bloquear,
         pin::cerrar_pin,
+        pin::reglas_firma,
+        pin::reglas_firma_guardar,
         offline::offline_pc,
         offline::offline_copia_guardar,
         offline::offline_rescate_confirmado,
@@ -559,10 +563,17 @@ pub fn run() {
         offline::abrir_venta_offline,
         offline::cerrar_venta_offline,
         offline::offline_empresas,
+        offline::offline_motivo_guardar,
+        offline::offline_motivos,
         offline::offline_venta_datos,
         offline::offline_emitir,
         offline::offline_usuario_entrar,
-        offline::offline_usuario_salir
+        offline::offline_usuario_salir,
+        impresora::impresora_lista,
+        impresora::impresora_guardar,
+        impresora::imprimir_ticket,
+        impresora::imprimir_prueba,
+        impresora::imprimir_listo
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![leer_config, abrir_enlace]);
