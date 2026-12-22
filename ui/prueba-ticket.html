@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Ticket de prueba</title>
+<!-- 22-dic-2026: ticket de prueba del engranaje (src-tauri/src/impresora.rs → imprimir_prueba). Mismo ancho que el ticket real. -->
+<style>
+@media print { @page { margin: 0; size: 80mm 70mm; } body { padding: 3mm 6mm 5mm; } }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 80mm; padding: 10px 6mm; background: #fff; color: #000; font: 700 14px/1.35 Arial, "Helvetica Neue", Helvetica, sans-serif; } /* 22-dic-2026: igual al ticket real (Arial gruesa) */
+.c { text-align: center; }
+h1 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+hr { border: 0; border-top: 2px dashed #000; margin: 8px 0; }
+.f { display: flex; justify-content: space-between; }
+.regla { font-size: 12px; letter-spacing: 0; white-space: nowrap; overflow: hidden; }
+</style>
+</head>
+<body>
+<div class="ticket-container">
+    <div class="c"><h1>TICKET DE PRUEBA</h1>Impresión directa desde la app</div>
+    <hr>
+    <div class="f"><span>Fecha:</span><span id="fecha"></span></div>
+    <div class="f"><span>Ancho:</span><span>80 mm</span></div>
+    <hr>
+    <div class="regla">|----|----|----|----|----|----|----|</div>
+    <hr>
+    <div class="c">Si lees esto completo, la impresora<br>quedó lista para los tickets.</div>
+</div>
+<script>document.getElementById('fecha').textContent = new Date().toLocaleString('es-DO');</script>
+</body>
+</html>
