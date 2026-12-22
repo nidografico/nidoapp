@@ -59,7 +59,13 @@ header.top small { opacity: .85; }
 #entrar .quienes { display: grid; gap: 8px; }
 #entrar .quienes button { text-align: left; padding: 12px 14px; font-weight: 600; }
 #entrar .quienes button.sel { border-color: var(--verde); box-shadow: 0 0 0 2px rgba(6,64,43,.18); }
-#entrar .pin { display: flex; gap: 8px; } #entrar .pin input { flex: 1; font-size: 20px; letter-spacing: .3em; text-align: center; }
+/* 22-dic-2026: PIN de venta de 4 números en 4 recuadros, igual que en la web (sin autorrelleno: type=text tapado con CSS) */
+#entrar .pin { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+#entrar .pin4 { display: flex; gap: 10px; }
+#entrar .pin4 input { width: 52px; height: 60px; padding: 0; box-sizing: border-box; text-align: center; font-size: 28px; font-weight: 700; border: 2px solid var(--borde); border-radius: 12px; caret-color: transparent; outline: none; -webkit-text-security: disc; }
+#entrar .pin4 input:focus { border-color: var(--verde); box-shadow: 0 0 0 3px rgba(6, 64, 43, .15); }
+#entrar .pin4.mal input { border-color: var(--rojo); animation: pinMal .32s; }
+@keyframes pinMal { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 #entrarError { color: var(--rojo); min-height: 18px; font-size: 13px; }
 /* Ticket (80 mm, mismo formato que app/pages/ventas/imprimir-ticket.php) */
 #hecho { max-width: 900px; margin: 20px auto; display: grid; justify-items: center; gap: 12px; padding: 0 16px; }
@@ -102,16 +108,41 @@ header.top small { opacity: .85; }
 #carta .ri-totales td { border: 1px solid var(--ri-borde); background: var(--ri-valor); text-align: right; padding: 1px 6px; min-width: 140px; white-space: nowrap; }
 #carta .ri-totales tr.ri-total td { font-weight: 700; }
 #carta .ri-leyenda { margin: 40px 0 0; font-style: italic; font-weight: 700; font-size: 11.5px; line-height: 1.4; }
+#carta .ri-logo--chico { max-height: 56px; max-width: min(280px, 100%); }
+#carta .ri-extra { margin: 18px 0 0; font-size: 11px; line-height: 1.45; color: #222; break-inside: avoid; }
+#carta .ri-extra b { display: block; color: var(--ri-azul); font-size: 11.5px; margin-bottom: 2px; }
+#carta .ri-extra + .ri-extra { margin-top: 10px; }
+#carta .ri-nota { margin: 18px 0 0; padding: 10px 12px; border-top: 1px solid #ddd; font-size: 12px; line-height: 1.45; color: #333; break-inside: avoid; }
 #carta .ri-firmas { display: flex; justify-content: space-between; gap: 64px; margin: 70px 24px 0; break-inside: avoid; page-break-inside: avoid; }
 #carta .ri-firma { flex: 1 1 0; max-width: 260px; text-align: center; font-size: 11.5px; font-weight: 700; }
 #carta .ri-firma-linea { display: block; border-top: 1px solid #111; margin-bottom: 6px; }
-#ticket { width: 80mm; background: #fff; color: #000; padding: 10px 5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 11px; line-height: 1.3; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+/* 22-dic-2026 (pedido de Erick): no salirse del rollo térmico: 80 mm contando el relleno (antes sumaba ~90 mm) y 6 mm por
+   lado, que la impresora no marca las orillas; igual en pantalla que al imprimir */
+#ticket { box-sizing: border-box; overflow-wrap: anywhere; width: 80mm; background: #fff; color: #000; padding: 10px 6mm; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 11px; line-height: 1.3; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
 #ticket * { margin: 0; padding: 0; }
 .tk-head { text-align: center; } .ticket-logo { max-width: 120px; max-height: 80px; margin: 0 auto 6px; display: block; }
+.ticket-logo--chico { max-width: 80px; max-height: 48px; }
 .ticket-name { font-size: 16px; font-weight: bold; text-transform: uppercase; margin: 4px 0 2px; }
 .tk-head-line { font-size: 11px; margin: 1px 0; overflow-wrap: anywhere; }
-.tk-head-doc { font-weight: 800; font-size: 14px; text-transform: uppercase; letter-spacing: .3px; margin: 3px 0; }
+/* 22-dic-2026 (pedido de Erick): tipo de factura grande, mayúsculas y negrita, lo más ancho que quepa (ajustarDocTicket) */
+.tk-head-doc { font-weight: 800; text-transform: uppercase; white-space: nowrap; font-size: 22px; line-height: 1.15; margin: 3px 0 !important; letter-spacing: -.01em; overflow-wrap: normal !important; word-break: normal; }
 .tk-estrellas { margin: 5px 0; white-space: nowrap; overflow: hidden; }
+/* 22-dic-2026 (pedido de Erick): igual al ticket de «Venta cobrada»: letra tipo máquina, negro puro y negrita solo en la empresa,
+   el tipo de documento, los productos, sus importes y el TOTAL */
+/* 22-dic-2026 (pedido de Erick: «sale borroso… hazlo grande y pon una tipografía más gruesa pero nítida»): Arial en negrita
+   (la Courier fina salía clara en la térmica), letra grande (14 px; productos 15, TOTAL 20; nada menor de 12 · Erick escogió el ejemplo «Arial negrita grande») y negro
+   puro (el gris la térmica lo imprime con puntitos) */
+#ticket, #ticket *:not(i) { font-family: Arial, "Helvetica Neue", Helvetica, sans-serif !important; font-weight: 700 !important; color: #000 !important; }
+#ticket { font-size: 14px; }
+#ticket .ticket-name { font-size: 20px; }
+#ticket :is(.tk-head-line, .ticket-item, .ticket-total-row, .ticket-nota) { font-size: 14px; }
+#ticket .ticket-item-name { font-size: 15px; }
+#ticket .ticket-item-details { font-size: 14px; }
+#ticket .ticket-item-details.sub { font-size: 12px; }
+#ticket .ticket-grand-total { font-size: 20px; border-top-width: 2px; }
+#ticket :is(.ticket-attended, .ticket-qr-sec, .ticket-contingencia, .ticket-banner-prueba) { font-size: 12px; }
+#ticket :is(.ticket-separator, .ticket-qr-footer) { border-top-width: 2px; }
+#ticket .ticket-qr, #ticket .ticket-qr svg { width: 112px; height: 112px; }
 .ticket-banner-prueba { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; font-size: 9px; font-weight: 800; text-align: center; padding: 5px 6px; margin: 0 0 8px; text-transform: uppercase; }
 .ticket-separator { border-top: 1px dashed #000; margin: 8px 0 !important; }
 .ticket-item { margin: 5px 0 !important; } .ticket-item-name { font-weight: bold; margin-bottom: 2px; overflow-wrap: anywhere; }
@@ -120,6 +151,7 @@ header.top small { opacity: .85; }
 .ticket-item-price { font-weight: 600; white-space: nowrap; margin-left: 8px !important; }
 .ticket-total-row { display: flex; justify-content: space-between; margin: 2px 0 !important; }
 .ticket-grand-total { margin-top: 6px !important; padding-top: 4px !important; border-top: 1px solid #000; font-size: 13px; font-weight: 800; }
+.ticket-nota { text-align: center; font-size: 11px; line-height: 1.35; margin: 6px 0 !important; }
 .ticket-thanks { text-align: center; font-weight: 700; margin: 8px 0 4px !important; }
 .ticket-attended { text-align: center; font-size: 10px; margin: 4px 0 !important; }
 .ticket-qr-footer { text-align: center; margin-top: 10px !important; padding-top: 8px !important; border-top: 1px dashed #000; }
@@ -132,7 +164,7 @@ header.top small { opacity: .85; }
     body { background: #fff; }
     body > *:not(#hecho), #hecho > *:not(#ticket) { display: none !important; }
     #hecho { margin: 0; padding: 0; display: block; }
-    #ticket { box-shadow: none; padding: 5mm; width: 80mm; }
+    #ticket { box-shadow: none; padding: 3mm 6mm 5mm; width: 80mm; }
     /* Carta: el botón pone body.imp-carta y el tamaño de página (A4, como la web) antes de imprimir */
     body:not(.imp-carta) #ticket { display: block !important; }
     body.imp-carta #hecho > *:not(#carta) { display: none !important; }
@@ -160,11 +192,11 @@ header.top small { opacity: .85; }
     <h2 style="margin:0">¿Quién vende?</h2>
     <div class="quienes" id="quienes"></div>
     <div id="pinCaja" hidden>
-        <label for="pinVenta">PIN de venta de <b id="pinNombre"></b></label>
-        <div class="pin"><input id="pinVenta" type="password" inputmode="numeric" maxlength="6" autocomplete="off"><button type="button" class="pri" id="pinEntrar">Entrar</button></div>
+        <label>PIN de venta de <b id="pinNombre"></b> (4 números)</label>
+        <div class="pin"><div class="pin4" id="pinVenta"></div><button type="button" class="pri" id="pinEntrar">Entrar</button></div>
     </div>
     <div id="entrarError"></div>
-    <small style="color:var(--gris)">Cada usuario pone su PIN de venta en la web, en Mi perfil → PIN de venta. La computadora lo recibe al conectarse.</small>
+    <small style="color:var(--gris)">Cada usuario crea su PIN de venta de 4 números en la web, en Mi perfil → PIN de venta. La computadora lo recibe al conectarse. Un PIN viejo (de 5 o 6 números) ya no sirve aquí: hay que crear el de 4.</small>
 </section>
 
 <section id="venta" hidden>
@@ -229,7 +261,19 @@ header.top small { opacity: .85; }
     invocar('offline_empresas').then(function (lista) {
         var box = $('empresas');
         if (!lista || !lista.length) {
-            box.innerHTML = '<div class="aviso mal">Esta computadora todavía no tiene copia para vender sin conexión. Se baja sola cuando entras con internet a una empresa que tiene su certificado en esta PC.</div>';
+            // 21-dic-2026 (Erick): se dice qué faltó, con lo último que anotó el panel en esta PC (offline_motivo_guardar)
+            box.innerHTML = '<div class="aviso mal">Esta computadora todavía no tiene copia para vender sin conexión.</div>';
+            invocar('offline_motivos').catch(function () { return {}; }).then(function (mot) {
+                var filas = Object.keys(mot || {}).map(function (rnc) {
+                    var x = mot[rnc] || {};
+                    return '<li><b>' + esc(x.nombre || ('RNC ' + rnc)) + ':</b> ' + esc(x.texto || (x.listo ? 'estaba lista; vuelve a entrar con internet para bajar la copia.' : 'sin copia todavía.'))
+                        + (x.en ? ' <small>(' + esc(fecha(x.en)) + ')</small>' : '') + '</li>';
+                });
+                box.innerHTML = '<div class="aviso mal"><b>Esta computadora todavía no tiene copia para vender sin conexión.</b>'
+                    + (filas.length ? '<p style="margin:8px 0 4px">Lo que faltó la última vez que entraste con internet:</p><ul style="margin:0;padding-left:18px">' + filas.join('') + '</ul>' : '')
+                    + '<p style="margin:8px 0 0">Para dejarla lista: 1) entra con internet a la empresa, 2) carga su certificado en «Certificado en esta PC», '
+                    + '3) si es nueva, que un administrador la apruebe en el Inicio. La copia y los e-NCF se bajan solos en unos segundos.</p></div>';
+            });
             return;
         }
         box.innerHTML = '<h2 style="margin:0">¿Con qué empresa vendes?</h2>' + lista.map(function (e, i) {
@@ -293,7 +337,7 @@ header.top small { opacity: .85; }
         var lista = copia.usuarios || [];
         $('quienes').innerHTML = lista.length ? lista.map(function (u) {
             return '<button type="button" data-id="' + Number(u.id) + '">' + esc(u.nombre) + '</button>';
-        }).join('') : '<div class="aviso mal" style="margin:0">Nadie de esta empresa tiene PIN de venta todavía. Con internet, cada usuario que vende lo pone en la web: Mi perfil → PIN de venta.</div>';
+        }).join('') : '<div class="aviso mal" style="margin:0">Nadie de esta empresa tiene PIN de venta de 4 números todavía. Con internet, cada usuario que vende lo crea en la web: Mi perfil → PIN de venta.</div>';
         if (lista.length === 1) elegir(lista[0]);
     }
     function elegir(u) {
@@ -301,30 +345,73 @@ header.top small { opacity: .85; }
         Array.prototype.forEach.call($('quienes').children, function (b) { b.classList.toggle('sel', b.getAttribute('data-id') === String(u.id)); });
         $('pinNombre').textContent = u.nombre;
         $('pinCaja').hidden = false;
-        $('pinVenta').value = '';
-        $('pinVenta').focus();
+        pin.limpiar();
     }
+    // 22-dic-2026: 4 recuadros; al llenar el cuarto entra solo. readonly unos ms y nombres al azar: sin autorrelleno.
+    var pin = (function (cont) {
+        cont.innerHTML = [0, 1, 2, 3].map(function (i) {
+            return '<input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"'
+                + ' name="pv' + Math.random().toString(36).slice(2, 9) + '" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"'
+                + ' readonly aria-label="Número ' + (i + 1) + ' del PIN">';
+        }).join('');
+        var cajas = Array.prototype.slice.call(cont.querySelectorAll('input'));
+        setTimeout(function () { cajas.forEach(function (c) { c.removeAttribute('readonly'); }); }, 80);
+        function valor() { return cajas.map(function (c) { return c.value; }).join(''); }
+        function revisar() { if (/^\d{4}$/.test(valor())) entrar(); }
+        cajas.forEach(function (c, i) {
+            c.addEventListener('input', function () {
+                c.value = c.value.replace(/\D/g, '').slice(-1);
+                if (c.value && cajas[i + 1]) cajas[i + 1].focus();
+                revisar();
+            });
+            c.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Backspace' && !c.value && cajas[i - 1]) { cajas[i - 1].value = ''; cajas[i - 1].focus(); ev.preventDefault(); }
+                if (ev.key === 'Enter') entrar();
+            });
+            c.addEventListener('focus', function () {
+                var vacia = cajas.find(function (x) { return !x.value; });
+                if (vacia && cajas.indexOf(vacia) < i) vacia.focus();
+            });
+            c.addEventListener('paste', function (ev) {
+                var t = ((ev.clipboardData || window.clipboardData).getData('text') || '').replace(/\D/g, '').slice(0, 4);
+                if (!t) return;
+                ev.preventDefault();
+                cajas.forEach(function (x, j) { x.value = t[j] || ''; });
+                cajas[Math.min(t.length, 3)].focus();
+                revisar();
+            });
+        });
+        return {
+            valor: valor,
+            limpiar: function () { cajas.forEach(function (c) { c.value = ''; }); setTimeout(function () { cajas[0].focus(); }, 40); },
+            mal: function () { cont.classList.remove('mal'); void cont.offsetWidth; cont.classList.add('mal'); },
+            activar: function (si) { cajas.forEach(function (c) { c.disabled = !si; }); }
+        };
+    })($('pinVenta'));
     $('quienes').addEventListener('click', function (ev) {
         var b = ev.target.closest('button[data-id]');
         if (!b) return;
         var u = (copia.usuarios || []).find(function (x) { return String(x.id) === b.getAttribute('data-id'); });
         if (u) elegir(u);
     });
+    var entrando = false;
     function entrar() {
-        if (!elegido) return;
+        if (!elegido || entrando) return;
+        if (!/^\d{4}$/.test(pin.valor())) { $('entrarError').textContent = 'Escribe los 4 números de tu PIN.'; pin.mal(); return; }
         $('entrarError').textContent = '';
         $('pinEntrar').disabled = true;
-        invocar('offline_usuario_entrar', { empresa: emp.rnc, id: Number(elegido.id), pin: $('pinVenta').value.trim() }).then(function (r) {
+        entrando = true; pin.activar(false);
+        invocar('offline_usuario_entrar', { empresa: emp.rnc, id: Number(elegido.id), pin: pin.valor() }).then(function (r) {
             vendedorListo(r);
             $('q').focus();
         }).catch(function (e) {
             $('entrarError').textContent = String(e && e.message || e);
-            $('pinVenta').value = '';
-            $('pinVenta').focus();
-        }).finally(function () { $('pinEntrar').disabled = false; });
+            pin.mal();
+            pin.activar(true);
+            pin.limpiar();
+        }).finally(function () { entrando = false; pin.activar(true); $('pinEntrar').disabled = false; });
     }
     $('pinEntrar').onclick = entrar;
-    $('pinVenta').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') entrar(); });
     $('cambiarUsr').onclick = function () {
         invocar('offline_usuario_salir', { empresa: emp.rnc }).catch(function () {}).then(function () { pedirUsuario(); });
     };
@@ -497,18 +584,25 @@ header.top small { opacity: .85; }
 
     function ticket(r) {
         var e = r.empresa || {}, c = r.cliente || {}, t = r.totales || {};
+        // 22-dic-2026: modelo de ticket de la empresa (sistema/documento-modelo-helper.php); una copia vieja sin él sale como antes
+        var tk = (r.carta || {}).ticket || {}, ver = function (k) { return tk[k] !== false; };
         var fecha = r.fecha.slice(8, 10) + '-' + r.fecha.slice(5, 7) + '-' + r.fecha.slice(0, 4);
         var cobro = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }[r.cobro] || r.cobro;
         var vence = r.encf.indexOf('E31') === 0 && r.vence ? r.vence.slice(8, 10) + '-' + r.vence.slice(5, 7) + '-' + r.vence.slice(0, 4) : '';
         var h = '';
         if (r.prueba) h += '<div class="ticket-banner-prueba">Documento de prueba — no tiene validez fiscal</div>';
         h += '<div class="tk-head">';
-        if (r.logo) h += '<img class="ticket-logo" src="' + esc(r.logo) + '" alt="">';
-        h += '<div class="ticket-name">' + esc(e.nombre_comercial_sistema || e.nombre_sistema) + '</div>';
-        if (e.direccion_sistema) h += '<div class="tk-head-line">' + esc(e.direccion_sistema) + '</div>';
+        if (r.logo && ver('logo')) h += '<img class="ticket-logo' + (tk.logo_tam === 'pequeno' ? ' ticket-logo--chico' : '') + '" src="' + esc(r.logo) + '" alt="">';
+        // Orden del modelo de papel continuo de la DGII: comercial, razón social, sucursal, «Dirección:», RNC
+        var tkCom = (e.nombre_comercial_sistema || '').trim(), tkHay = tkCom && tkCom.toLowerCase() !== (e.nombre_sistema || '').toLowerCase();
+        h += '<div class="ticket-name">' + esc(tkHay ? tkCom : e.nombre_sistema) + '</div>';
+        if (tkHay) h += '<div class="tk-head-line">' + esc(e.nombre_sistema) + '</div>';
+        var suc = String(e.sucursal_sistema || '').replace(/^sucursal\s*:?\s*/i, '').trim();
+        if (suc) h += '<div class="tk-head-line">Sucursal ' + esc(suc) + '</div>';
+        if (e.direccion_sistema) h += '<div class="tk-head-line tk-head-dir">' + esc(e.direccion_sistema) + '</div>'; // 22-dic-2026: sin «Dirección:»
         h += '<div class="tk-head-line">RNC: ' + esc(e.rnc_sistema) + '</div>';
         // Como el ticket de la web: el teléfono solo con los modelos 3 y 4 (Configuración → Modelo de factura)
-        if (e.numero_sistema && r.carta && r.carta.telefono) h += '<div class="tk-head-line">Tel.: ' + esc(e.numero_sistema) + '</div>';
+        if (e.numero_sistema && ver('telefono')) h += '<div class="tk-head-line">Tel.: ' + esc(e.numero_sistema) + '</div>'; // 22-dic-2026: el número de contacto siempre
         h += '<div class="tk-estrellas">**************************</div>';
         h += '<div class="tk-head-line tk-head-doc">' + esc(r.documento) + '</div>';
         h += '<div class="tk-head-line">e-NCF: ' + esc(r.encf) + '</div>';
@@ -516,10 +610,11 @@ header.top small { opacity: .85; }
         h += '<div class="tk-estrellas">**************************</div>';
         h += '<div class="tk-head-line">Fecha Emisión: ' + esc(fecha) + '</div>';
         if (c.rnc) {
-            if (c.nombre) h += '<div class="tk-head-line">Razón Social Cliente: ' + esc(c.nombre) + '</div>';
+            if (c.nombre) h += '<div class="tk-head-line">CLIENTE: ' + esc(c.nombre) + '</div>';
             h += '<div class="tk-head-line">RNC Cliente: ' + esc(c.rnc) + '</div>';
         }
-        h += '<div class="tk-head-line">Forma de pago: ' + esc(cobro) + '</div></div>';
+        if (ver('forma_pago')) h += '<div class="tk-head-line">Forma de pago: ' + esc(cobro) + '</div>';
+        h += '</div>';
         h += '<div class="ticket-separator"></div><div>';
         var bruto = 0, descT = 0;
         (r.lineas || []).forEach(function (l) {
@@ -545,15 +640,21 @@ header.top small { opacity: .85; }
         h += '<div class="ticket-total-row ticket-grand-total"><span>TOTAL:</span><span>RD$' + m(t.total) + '</span></div>';
         if (r.cobro === 'efectivo' && r.recibido > 0) h += fila('Recibido:', 'RD$' + m(r.recibido)) + fila('Devuelta:', 'RD$' + m(r.devuelta));
         h += '</div><div class="ticket-separator"></div>';
-        h += '<div class="ticket-thanks">¡Gracias por su compra!</div>';
-        if (r.usuario) h += '<div class="ticket-attended">Lo atendió: ' + esc(r.usuario) + '</div>';
+        if (tk.nota) h += '<div class="ticket-nota">' + esc(tk.nota).replace(/\n/g, '<br>') + '</div>';
+        if (ver('gracias')) h += '<div class="ticket-thanks">¡Gracias por su compra!</div>';
+        if (r.usuario && ver('atendio')) h += '<div class="ticket-attended">Lo atendió: ' + esc(r.usuario) + '</div>';
         h += '<div class="ticket-separator"></div>';
         h += '<div class="ticket-qr-footer"><div class="ticket-qr">' + (r.qr_svg || '') + '</div>'
             + '<div class="ticket-qr-sec">Código de Seguridad: ' + esc(r.codigo_seguridad) + '</div>'
             + '<div class="ticket-qr-sec">Fecha Firma: ' + esc(r.fecha_hora_firma) + '</div>'
             + '<div class="ticket-contingencia">e-CF emitido en modalidad de Contingencia, el cual podrá ser consultado para su validez fiscal, a partir de las setenta y dos (72) horas.</div></div>';
         $('ticket').innerHTML = h;
+        ajustarDocTicket();
     }
+    function ajustarDocTicket() {
+        (function(){function ajustar(){document.querySelectorAll('.tk-head-doc').forEach(function(e){if(!e.clientWidth)return;var s=22,f=function(){return e.scrollWidth<=e.clientWidth+1;},p=function(){e.style.fontSize=s+'px';};e.style.whiteSpace='nowrap';e.style.letterSpacing='';p();while(s>7&&!f()){s-=.25;p();}if(!f())e.style.letterSpacing='-.06em';});}ajustar();})();
+    }
+    window.addEventListener('beforeprint', ajustarDocTicket);
 
     // Factura carta: mismos datos y orden que la representación impresa de la web (modelo 1.1 de la DGII)
     function carta(r) {
@@ -566,13 +667,15 @@ header.top small { opacity: .85; }
         var h = '';
         if (r.prueba) h += '<div class="ecf-banner">Documento de prueba — no tiene validez fiscal</div>';
         h += '<header class="ri-head"><div class="ri-emisor">';
-        if (r.logo) h += '<img src="' + esc(r.logo) + '" alt="Logo" class="ri-logo">';
+        if (r.logo && k.logo !== false) h += '<img src="' + esc(r.logo) + '" alt="Logo" class="ri-logo' + (k.logo_tam === 'pequeno' ? ' ri-logo--chico' : '') + '">';
         h += '<div class="ri-comercial">' + esc(comercial) + '</div>';
         if (razon) h += '<div class="ri-razon">' + esc(razon) + '</div>';
+        // Orden de los «Modelos Ilustrativos de RI» de la DGII; el teléfono (Modelos 3 y 4) después de la dirección
+        var suc = String(e.sucursal_sistema || '').replace(/^sucursal\s*:?\s*/i, '').trim();
+        if (suc) h += '<div class="ri-dir">Sucursal ' + esc(suc) + '</div>';
         if (e.rnc_sistema) h += '<div class="ri-razon">RNC ' + esc(e.rnc_sistema) + '</div>';
+        if (e.direccion_sistema) h += '<div class="ri-dir">Dirección: ' + esc(e.direccion_sistema) + '</div>';
         if (k.telefono && e.numero_sistema) h += '<div class="ri-dir">Tel.: ' + esc(e.numero_sistema) + '</div>';
-        if (e.sucursal_sistema) h += '<div class="ri-dir">Sucursal: ' + esc(e.sucursal_sistema) + '</div>';
-        if (e.direccion_sistema) h += '<div class="ri-dir">' + esc(e.direccion_sistema) + '</div>';
         h += '<div class="ri-dir"><b>Fecha Emisión:</b> ' + esc(dmy(r.fecha)) + '</div></div>';
         h += '<div class="ri-doc"><div class="ri-titulo">' + esc(r.documento) + '</div>';
         h += '<div><b>e-NCF:</b> ' + esc(r.encf) + '</div>';
@@ -607,6 +710,10 @@ header.top small { opacity: .85; }
         if (t.exento > 0.0001) h += fila('Subtotal Exento:', m(t.exento));
         h += fila('Total ITBIS:', m(t.itbis)) + fila('Total:', m(t.total), true) + '</table></div>';
         h += '<p class="ri-leyenda">e-CF emitido en modalidad de Contingencia, el cual podrá ser consultado para su validez fiscal, a partir de las setenta y dos (72) horas.</p>';
+        // 22-dic-2026: datos del banco y términos del modelo propio (como imprimir-factura.php)
+        if (k.banco) h += '<div class="ri-extra"><b>Datos para transferencias</b>' + esc(k.banco).replace(/\n/g, '<br>') + '</div>';
+        if (k.terminos) h += '<div class="ri-extra"><b>Términos y condiciones</b>' + esc(k.terminos).replace(/\n/g, '<br>') + '</div>';
+        if (k.nota) h += '<div class="ri-nota">' + esc(k.nota).replace(/\n/g, '<br>') + '</div>';
         if (k.firmas) h += '<div class="ri-firmas"><div class="ri-firma"><span class="ri-firma-linea"></span>Entregado por</div><div class="ri-firma"><span class="ri-firma-linea"></span>Recibido por</div></div>';
         el.innerHTML = h;
     }
@@ -615,9 +722,27 @@ header.top small { opacity: .85; }
     function imprimirComo(formato) {
         var p = $('paginaImpresion');
         if (!p) { p = document.createElement('style'); p.id = 'paginaImpresion'; document.head.appendChild(p); }
-        p.textContent = formato === 'carta' ? '@media print { @page { margin: 10mm 12mm; size: A4 portrait; } }' : '@media print { @page { margin: 0; size: 80mm auto; } }';
+        // 22-dic-2026 (pedido de Erick): «size: 80mm auto» no vale en CSS y salía la hoja de la impresora (el rollo entero en
+        // muchas POS): el ticket lleva su largo medido en mm
+        var largo = Math.ceil(($('ticket').offsetHeight || 0) * 25.4 / 96) + 8;
+        p.textContent = formato === 'carta' ? '@media print { @page { margin: 10mm 12mm; size: A4 portrait; } }' : '@media print { @page { margin: 0; size: 80mm ' + (largo > 8 ? largo + 'mm' : 'auto') + '; } }';
         document.body.classList.toggle('imp-carta', formato === 'carta'); // solo cuenta al imprimir
-        if (esMac) invocar('imprimir').catch(function () { window.print(); }); else window.print();
+        var dialogo = function () { if (esMac) invocar('imprimir').catch(function () { window.print(); }); else window.print(); };
+        if (formato === 'carta') { dialogo(); return; }
+        // 22-dic-2026 (pedido de Erick): el ticket va directo a la impresora POS escogida en el engranaje (src/impresora.rs);
+        // si no hay o no aparece, la ventana de imprimir de siempre y un aviso
+        ajustarDocTicket();
+        // 22-dic-2026 (decisión de Erick: «Siempre la vista previa»): la ventana de imprimir con su vista previa
+        dialogo();
+        return;
+        invocar('imprimir_ticket', { url: null, alto: $('ticket').offsetHeight || null }).then(function (nombre) { // eslint-disable-line no-unreachable
+            aviso('Ticket enviado a ' + esc(nombre || 'la impresora') + '.', 'bien');
+        }).catch(function (err) {
+            var c = String(err || '');
+            dialogo();
+            if (c.indexOf('SIN_IMPRESORA') === 0) aviso('Para que el ticket salga directo, escoge la impresora de tickets en el engranaje de la app (Ajustes).');
+            else if (c.indexOf('NO_ENCONTRADA') === 0) aviso('No se encontró la impresora de tickets (¿apagada o desconectada?): se abrió la ventana de imprimir.', 'mal');
+        });
     }
     $('imprimir').onclick = function () { imprimirComo('ticket'); };
     $('imprimirCarta').onclick = function () { imprimirComo('carta'); };
