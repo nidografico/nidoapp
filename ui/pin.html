@@ -20,6 +20,7 @@ button { border: 1px solid var(--tinta); background: var(--tinta); color: #fff; 
 button.sec { background: transparent; color: var(--tinta); border-color: var(--linea); font-weight: 600; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .mal { color: var(--mal); font-size: 13px; min-height: 18px; }
+.motivo { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--linea); color: var(--tinta); font-weight: 600; }
 @media (prefers-color-scheme: dark) {
   :root { --tinta: #f2f4f7; --sub: #98a2b3; --linea: #344054; --fondo: #0c111d; }
   .ico, button { background: #f2f4f7; color: #101828; }
@@ -32,7 +33,8 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 <form class="c" id="f" autocomplete="off">
     <div class="ico">🔑</div>
     <h1>PIN para firmar</h1>
-    <p>AsistorApp pidió firmar un documento con tu certificado. Escribe tu PIN: la firma queda autorizada por 1 hora.</p>
+    <p id="que">AsistorApp pidió firmar un documento con tu certificado. Escribe tu PIN para autorizarlo.</p>
+    <p class="motivo" id="motivo" hidden></p>
     <input type="password" id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="12" autofocus aria-label="PIN">
     <div class="mal" id="msg"></div>
     <button type="submit" id="ok">Autorizar</button>
@@ -46,7 +48,15 @@ button:disabled { opacity: .5; cursor: not-allowed; }
     function bloqueo(seg) {
         if (seg > 0) { $('ok').disabled = true; $('msg').textContent = 'Demasiados intentos. Espera ' + Math.ceil(seg / 60) + ' min.'; }
     }
-    invocar('pin_estado').then(function (e) { bloqueo(e.bloqueado_seg || 0); });
+    // 22-dic-2026: qué se va a firmar y cuánto dura la autorización (regla que escogió el dueño en «Certificado»)
+    invocar('pin_estado').then(function (e) {
+        bloqueo(e.bloqueado_seg || 0);
+        if (e.motivo) { $('motivo').textContent = e.motivo; $('motivo').hidden = false; }
+        var m = e.regla_min, siempre = /Anular|Aprobación/.test(e.motivo || '');
+        $('que').textContent = siempre ? 'Este documento siempre pide tu PIN. Escríbelo para firmarlo.'
+            : m === 0 ? 'Tu regla es pedir el PIN cada vez. Escríbelo para firmar este documento.'
+            : 'Escribe tu PIN: la app firmará sola lo que mande el sistema durante ' + (m >= 60 ? (m / 60) + (m === 60 ? ' hora' : ' horas') : m + ' minutos') + ' (lo decides tú en «Certificado»).';
+    });
     $('f').onsubmit = function (ev) {
         ev.preventDefault();
         $('ok').disabled = true; $('msg').textContent = '';
