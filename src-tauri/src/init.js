@@ -70,6 +70,15 @@
     if (window.NIDO_APP.mac) {
         window.print = function () { invocar('imprimir').catch(function () {}); };
     }
+    // 22-dic-2026 (pedido de Erick): ticket directo a la impresora POS, sin la ventana de imprimir (src/impresora.rs).
+    // La impresora se escoge una vez en el engranaje; si falta, la página abre la ventana de imprimir de siempre.
+    if (!android) {
+        window.NIDO_APP.ticket = 1;
+        window.nidoTicket = {
+            imprimir: function (url) { return invocar('imprimir_ticket', { url: url || null, alto: null }); },
+            ajustes: function () { return invocar('abrir_config'); }
+        };
+    }
     // Pestañas nuevas: del mismo servidor → otra ventana de la app; de otros sitios → navegador normal
     var abrirOriginal = window.open;
     window.open = function (url) {
