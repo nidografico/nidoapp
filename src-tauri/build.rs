@@ -41,6 +41,9 @@ const COMANDOS: &[&str] = &[
     "pin_verificar",
     "pin_bloquear",
     "cerrar_pin",
+    // 22-dic-2026 (carta INDOTEL): reglas de firma automática; solo la ventana local «certificado»
+    "reglas_firma",
+    "reglas_firma_guardar",
     // 21-dic-2026 (F9-02): copia local para vender sin internet (src/offline.rs). La copia solo se lee en la app.
     "offline_pc",
     "offline_copia_guardar",
@@ -57,11 +60,19 @@ const COMANDOS: &[&str] = &[
     "abrir_venta_offline",
     "cerrar_venta_offline",
     "offline_empresas",
+    "offline_motivo_guardar",
+    "offline_motivos",
     "offline_venta_datos",
     "offline_emitir",
     // F9-08: entrada con el PIN de venta de cada usuario (solo la ventana de venta)
     "offline_usuario_entrar",
     "offline_usuario_salir",
+    // 22-dic-2026: ticket directo a la impresora POS (src/impresora.rs). imprimir_listo solo en la capacidad «impresion».
+    "impresora_lista",
+    "impresora_guardar",
+    "imprimir_ticket",
+    "imprimir_prueba",
+    "imprimir_listo",
 ];
 
 fn main() {
