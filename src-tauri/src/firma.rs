@@ -91,6 +91,11 @@ fn huella_exigida(app: &AppHandle, empresa: &str) -> Result<String, String> {
     huella_de(app, &rnc).ok_or_else(|| format!("La empresa con RNC {rnc} no tiene certificado en esta computadora. Cárgalo en «Certificado» desde esa empresa."))
 }
 
+/// Para pin.rs (reglas de firma automática): la misma revisión de ventana local.
+pub(crate) fn exigir_ventana_local_pub(w: &tauri::WebviewWindow) -> Result<(), String> {
+    exigir_ventana_local(w)
+}
+
 /// Solo la ventana local «certificado» puede cargar o quitar el certificado.
 fn exigir_ventana_local(w: &tauri::WebviewWindow) -> Result<(), String> {
     let url = w.url().map_err(|e| e.to_string())?;
@@ -357,8 +362,8 @@ pub fn cert_importar(app: AppHandle, window: tauri::WebviewWindow, p12_b64: Stri
         g["pin"] = r;
     }
     escribir_guardado(&app, &g)?;
-    // Quien acaba de cargar el certificado con su contraseña y su PIN queda autorizado por 1 hora.
-    crate::pin::autorizar_ahora();
+    // Quien acaba de cargar el certificado con su contraseña y su PIN queda autorizado (según su regla).
+    crate::pin::autorizar_ahora(&app);
     crate::offline::al_verificar_pin(&app, &pin); // F9-02: abre (o cifra con este PIN) la copia local
     cert_ventana(app, window)
 }
@@ -421,7 +426,7 @@ pub async fn cert_firmar_portal(app: AppHandle, window: tauri::WebviewWindow, no
         }
         let (rnc, _) = empresa_ventana().ok_or("Abre «Administrar» desde la empresa del certificado.")?;
         let huella = huella_exigida(&app, &rnc)?;
-        crate::pin::asegurar_autorizado(&app)?;
+        crate::pin::asegurar_local(&app, "Firmar un archivo del portal de la DGII")?;
         let llave = abrir(&huella)?;
         let r = firma_ecf::firmar_documento(&xml, &llave, None).map_err(|e| e.to_string())?;
         let base: String = nombre
@@ -539,7 +544,19 @@ pub(crate) fn firmar_interno(app: &AppHandle, empresa: &str, xml: &str, fecha_ho
         return Err(format!("La app solo firma documentos de la DGII (e-CF, semilla y acuses), no «{raiz}»."));
     }
     let huella = huella_exigida(app, empresa)?;
-    crate::pin::asegurar_autorizado(app)?;
+    // 22-dic-2026 (carta INDOTEL): solo se firma lo que es de la empresa del certificado
+    if let Err(e) = rnc_del_documento_es(&raiz, xml, empresa) {
+        anotar(app, json!({ "fecha": ahora(), "rechazado": raiz, "motivo": e, "empresa": empresa, "origen": origen }));
+        return Err(e);
+    }
+    let remoto = origen.starts_with("http");
+    match raiz.as_str() {
+        "ANECF" => crate::pin::pedir_pin(app, "Anular e-NCF ante la DGII")?,
+        "ACECF" => crate::pin::pedir_pin(app, "Aprobación comercial de una factura de proveedor")?,
+        "SemillaModel" => crate::pin::asegurar_local(app, "Entrar a la DGII")?,
+        _ if remoto => crate::pin::asegurar_autorizado(app, &motivo_de(&raiz, xml))?,
+        _ => crate::pin::asegurar_local(app, &motivo_de(&raiz, xml))?,
+    }
     let llave = abrir(&huella)?;
     let fh = match (raiz.as_str(), fecha_hora_firma) {
         ("ECF", Some(f)) => Some(f),
@@ -561,6 +578,48 @@ pub(crate) fn firmar_interno(app: &AppHandle, empresa: &str, xml: &str, fecha_ho
     Ok(Firmado { xml: r.xml, raiz, signature_value: r.signature_value, codigo_seguridad: r.codigo_seguridad, fecha_hora_firma: fh })
 }
 
+/// Dónde va el RNC de la empresa que firma en cada documento (esquemas de la DGII en app/sistema/ecf-xsd):
+/// el emisor en e-CF, RFCE y ANECF; el comprador en ACECF y ARECF. La semilla no lleva RNC.
+fn rnc_del_documento_es(raiz: &str, xml: &str, empresa: &str) -> Result<(), String> {
+    let campos: &[&str] = match raiz {
+        "ECF" | "RFCE" => &["RNCEmisor"],
+        "ANECF" => &["RncEmisor"],
+        "ACECF" | "ARECF" => &["RNCComprador"],
+        _ => return Ok(()),
+    };
+    let propio = rnc_valido(empresa)?;
+    let doc = roxmltree::Document::parse(xml).map_err(|e| format!("El XML no es válido: {e}"))?;
+    let valor = campos
+        .iter()
+        .find_map(|c| doc.descendants().find(|n| n.has_tag_name(*c)).and_then(|n| n.text()))
+        .map(|t| t.chars().filter(|c| c.is_ascii_digit()).collect::<String>())
+        .unwrap_or_default();
+    if valor.is_empty() {
+        return Err(format!("El documento no dice el RNC de la empresa ({}): no se firma.", campos[0]));
+    }
+    if valor != propio {
+        return Err(format!("El documento es del RNC {valor} y el certificado es del RNC {propio}: no se firma."));
+    }
+    Ok(())
+}
+
+/// Texto corto para la ventana del PIN.
+fn motivo_de(raiz: &str, xml: &str) -> String {
+    let encf = encf_de(xml);
+    let que = match raiz {
+        "ECF" => "Firmar el comprobante",
+        "RFCE" => "Firmar el resumen del comprobante",
+        "ARECF" => "Firmar el acuse de recibo",
+        _ => "Firmar un documento de la DGII",
+    };
+    if encf.is_empty() { que.to_string() } else { format!("{que} {encf}") }
+}
+
+/// Cambio de la regla de firma automática (lo hizo el dueño en la ventana «Certificado»).
+pub(crate) fn anotar_regla(app: &AppHandle, regla_min: u64) {
+    anotar(app, json!({ "fecha": ahora(), "regla_firma_min": regla_min, "origen": "ventana-certificado" }));
+}
+
 /// «dd-mm-aaaa hh:mm:ss» en la hora local de esta computadora (formato de FechaHoraFirma).
 fn ahora() -> String {
     chrono::Local::now().format("%d-%m-%Y %H:%M:%S").to_string()
@@ -569,6 +628,20 @@ fn ahora() -> String {
 #[cfg(test)]
 mod pruebas_empresas {
     use super::*;
+
+    #[test]
+    fn solo_firma_documentos_del_rnc_del_certificado() {
+        let ecf = "<ECF><Encabezado><Emisor><RNCEmisor>131123456</RNCEmisor></Emisor><Comprador><RNCComprador>101000001</RNCComprador></Comprador></Encabezado></ECF>";
+        assert!(rnc_del_documento_es("ECF", ecf, "131-12345-6").is_ok());
+        assert!(rnc_del_documento_es("ECF", ecf, "101000001").is_err(), "un e-CF de otra empresa no se firma");
+        let acecf = "<ACECF><DetalleAprobacionComercial><RNCEmisor>101000001</RNCEmisor><RNCComprador>131123456</RNCComprador></DetalleAprobacionComercial></ACECF>";
+        assert!(rnc_del_documento_es("ACECF", acecf, "131123456").is_ok(), "la aprobación la firma el comprador");
+        assert!(rnc_del_documento_es("ACECF", acecf, "101000001").is_err());
+        let anecf = "<ANECF><Encabezado><RncEmisor>131123456</RncEmisor></Encabezado></ANECF>";
+        assert!(rnc_del_documento_es("ANECF", anecf, "131123456").is_ok());
+        assert!(rnc_del_documento_es("ECF", "<ECF><Encabezado/></ECF>", "131123456").is_err(), "sin RNC no se firma");
+        assert!(rnc_del_documento_es("SemillaModel", "<SemillaModel><valor>x</valor></SemillaModel>", "131123456").is_ok());
+    }
 
     #[test]
     fn rnc_de_9_u_11_digitos() {
