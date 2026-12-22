@@ -49,6 +49,8 @@ h2 { margin: 0; font-size: 14px; }
 .ia-barra { position: relative; height: 26px; border-radius: 99px; background: var(--suave); overflow: hidden; }
 .ia-barra i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, #12b76a, #32d583); transition: width .3s; }
 .ia-barra span { position: relative; display: block; text-align: center; font-size: 12px; line-height: 26px; font-weight: 700; }
+#impLista .msg { margin: 0; }
+.herr button:disabled { opacity: .45; cursor: not-allowed; }
 .op .ia-tag { margin-left: auto; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #ecfdf3; color: var(--ok); }
 #ia.enfoque { box-shadow: 0 0 0 3px #12b76a; }
 @media (prefers-color-scheme: dark) {
@@ -66,6 +68,17 @@ h2 { margin: 0; font-size: 14px; }
         <span class="ico">⚙</span>
         <div><h1>Configuración de la app</h1><p><span id="nombre">Nido Gráfico</span> · versión <span id="ver">—</span> · se guarda en esta computadora</p></div>
     </header>
+
+    <section id="impresora">
+        <h2>🖨️ Impresora de tickets</h2>
+        <p class="nota">Escoge tu impresora POS y el ticket saldrá <b>directo</b>, sin la ventana de imprimir. Se guarda solo en esta
+            computadora. La factura carta sigue con la ventana normal.</p>
+        <div id="impLista" class="ops"></div>
+        <div class="herr">
+            <button type="button" id="impPrueba"><i>🧾</i>Imprimir ticket de prueba</button>
+            <button type="button" id="impActualizar"><i>↻</i>Buscar impresoras</button>
+        </div>
+    </section>
 
     <section id="ia">
         <h2>🤖 Asistente local (gratis)</h2>
@@ -153,6 +166,46 @@ h2 { margin: 0; font-size: 14px; }
     $('cerrar').onclick = function () { invocar('cerrar_config').catch(function () { window.close(); }); };
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('cerrar').click(); });
     invocar('opciones').then(pintar).catch(function (e) { aviso('No se pudo leer la configuración: ' + e); });
+
+    /* ── Impresora de tickets (22-dic-2026): comandos en src-tauri/src/impresora.rs ── */
+    var imp = null;
+    function impPintar(e) {
+        imp = e;
+        var l = $('impLista'); l.innerHTML = '';
+        l.appendChild(boton('', !e.elegida, true, '<span>Ninguna · usar la ventana de imprimir</span>', function () { impGuardar(''); }));
+        if (!e.impresoras.length) {
+            var p = document.createElement('p'); p.className = 'nota'; p.textContent = 'No se encontró ninguna impresora instalada en esta computadora.';
+            l.appendChild(p);
+        }
+        e.impresoras.forEach(function (n) {
+            l.appendChild(boton('', n === e.elegida, true, '<span>' + esc(n) + '</span>' + (n === e.predeterminada ? '<small>predeterminada</small>' : ''), function () { impGuardar(n); }));
+        });
+        if (e.elegida && e.impresoras.indexOf(e.elegida) === -1) {
+            var f = document.createElement('p'); f.className = 'msg mal'; f.textContent = 'La impresora escogida («' + e.elegida + '») no aparece: revisa que esté encendida y conectada.';
+            l.appendChild(f);
+        }
+        $('impPrueba').disabled = !e.elegida;
+    }
+    function impGuardar(n) {
+        invocar('impresora_guardar', { nombre: n }).then(function (e) {
+            impPintar(e);
+            aviso(n ? 'Listo: los tickets saldrán directo en ' + n + '.' : 'Listo: los tickets usarán la ventana de imprimir.', true);
+        }).catch(function (x) { aviso(String(x)); });
+    }
+    function impCargar() { invocar('impresora_lista').then(impPintar).catch(function (x) { $('impLista').textContent = 'No se pudo leer las impresoras: ' + x; }); }
+    $('impActualizar').onclick = function () { impCargar(); aviso('Lista de impresoras actualizada.', true); };
+    $('impPrueba').onclick = function () {
+        var b = $('impPrueba'); b.disabled = true;
+        aviso('Imprimiendo el ticket de prueba…', true);
+        invocar('imprimir_prueba').then(function (n) { aviso('Ticket de prueba enviado a ' + n + '.', true); })
+            .catch(function (x) {
+                var c = String(x);
+                aviso(c.indexOf('NO_ENCONTRADA') === 0 ? 'No se encontró la impresora: revisa que esté encendida y conectada.'
+                    : c.indexOf('SIN_IMPRESORA') === 0 ? 'Primero escoge una impresora.' : 'No se pudo imprimir: ' + c.replace(/^FALLO: /, ''));
+            })
+            .then(function () { b.disabled = !(imp && imp.elegida); });
+    };
+    impCargar();
 
     /* ── Asistente local (22-nov-2026): Ollama + modelo elegido. Comandos en src-tauri/src/ia.rs ── */
     var ia = null, iaElegido = '', iaOcupado = false;
