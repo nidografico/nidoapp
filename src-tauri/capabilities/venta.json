@@ -8,12 +8,14 @@
     "permissions": [
         "core:default",
         "allow-offline-empresas",
+        "allow-offline-motivos",
         "allow-offline-venta-datos",
         "allow-offline-emitir",
         "allow-offline-usuario-entrar",
         "allow-offline-usuario-salir",
         "allow-cerrar-venta-offline",
         "allow-imprimir",
+        "allow-imprimir-ticket",
         "allow-pin-estado"
     ]
 }
