@@ -37,6 +37,16 @@ aes-gcm = "0.10"
 # 21-dic-2026 (F9-04): QR del ticket de la venta sin internet (sin librerías de internet)
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 
+# 22-dic-2026: ticket directo a la impresora POS sin la ventana de imprimir (src/impresora.rs). Mismas versiones que usa Tauri.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Printing"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3", features = ["NSString", "NSArray", "NSGeometry"] }
+objc2-app-kit = { version = "0.3", features = ["NSPrinter", "NSPrintInfo", "NSPrintOperation", "NSView", "NSResponder", "NSWindow"] }
+objc2-web-kit = { version = "0.3", features = ["WKWebView", "objc2-app-kit"] }
+
 [profile.release]
 codegen-units = 1
 lto = true
