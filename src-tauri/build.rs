@@ -72,6 +72,7 @@ const COMANDOS: &[&str] = &[
     "impresora_guardar",
     "imprimir_ticket",
     "imprimir_prueba",
+    "imprimir_ticket_vista",
     "imprimir_listo",
 ];
 
