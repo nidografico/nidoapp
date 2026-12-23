@@ -19,6 +19,7 @@ header p { margin: 2px 0 0; color: var(--sub); font-size: 12.5px; }
 section { background: #fff; border: 1px solid var(--linea); border-radius: 16px; padding: 14px 16px; display: grid; gap: 10px; }
 h2 { margin: 0; font-size: 14px; }
 .nota { margin: -4px 0 0; color: var(--sub); font-size: 12.5px; line-height: 1.45; }
+h3.sub { margin: 8px 0 -2px; font-size: 12px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: .04em; }
 .ops { display: grid; gap: 6px; }
 .op { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 1px solid var(--linea); background: #fff; border-radius: 12px;
       padding: 10px 12px; font: inherit; color: inherit; cursor: pointer; }
@@ -74,6 +75,12 @@ h2 { margin: 0; font-size: 14px; }
         <p class="nota">Escoge tu impresora POS y el ticket saldrá <b>directo</b>, sin la ventana de imprimir. Se guarda solo en esta
             computadora. La factura carta sigue con la ventana normal.</p>
         <div id="impLista" class="ops"></div>
+        <!-- 23-dic-2026 (Erick: en Mac con la «PostScript genérica» salía texto raro sin parar): directa = ESC/POS sin driver -->
+        <h3 class="sub">Cómo imprimir</h3>
+        <p class="nota">«Directa» manda el ticket como imagen a la impresora, sin pasar por el driver: sale idéntico aunque el sistema tenga un driver genérico.</p>
+        <div id="impModo" class="ops"></div>
+        <h3 class="sub">Ancho del papel</h3>
+        <div id="impPapel" class="ops"></div>
         <div class="herr">
             <button type="button" id="impPrueba"><i>🧾</i>Imprimir ticket de prueba</button>
             <button type="button" id="impActualizar"><i>↻</i>Buscar impresoras</button>
@@ -185,9 +192,20 @@ h2 { margin: 0; font-size: 14px; }
             l.appendChild(f);
         }
         $('impPrueba').disabled = !e.elegida;
+        var m = $('impModo'); m.innerHTML = '';
+        m.appendChild(boton('', e.modo === 'directo', true, '<span>Directa (sin driver)</span><small>recomendada</small>', function () { impAjuste({ modo: 'directo' }, 'Listo: los tickets salen directo, sin driver.'); }));
+        m.appendChild(boton('', e.modo === 'driver', true, '<span>Con el driver</span><small>vista previa del sistema</small>', function () { impAjuste({ modo: 'driver' }, 'Listo: los tickets usan el driver de la impresora.'); }));
+        var p = $('impPapel'); p.innerHTML = '';
+        [80, 58].forEach(function (mm) {
+            p.appendChild(boton('', e.papel === mm, true, '<span>' + mm + ' mm</span>' + (mm === 80 ? '<small>el más común</small>' : ''), function () { impAjuste({ papel: mm }, 'Listo: papel de ' + mm + ' mm.'); }));
+        });
+    }
+    function impAjuste(datos, ok) {
+        invocar('impresora_guardar', Object.assign({ nombre: null, modo: null, papel: null }, datos)).then(function (e) { impPintar(e); aviso(ok, true); })
+            .catch(function (x) { aviso(String(x)); });
     }
     function impGuardar(n) {
-        invocar('impresora_guardar', { nombre: n }).then(function (e) {
+        invocar('impresora_guardar', { nombre: n, modo: null, papel: null }).then(function (e) {
             impPintar(e);
             aviso(n ? 'Listo: los tickets saldrán directo en ' + n + '.' : 'Listo: los tickets usarán la ventana de imprimir.', true);
         }).catch(function (x) { aviso(String(x)); });
