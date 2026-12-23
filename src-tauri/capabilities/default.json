@@ -58,6 +58,7 @@
         "allow-impresora-lista",
         "allow-impresora-guardar",
         "allow-imprimir-ticket",
-        "allow-imprimir-prueba"
+        "allow-imprimir-prueba",
+        "allow-imprimir-ticket-vista"
     ]
 }
