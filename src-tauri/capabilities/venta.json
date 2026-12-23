@@ -16,6 +16,8 @@
         "allow-cerrar-venta-offline",
         "allow-imprimir",
         "allow-imprimir-ticket",
-        "allow-pin-estado"
+        "allow-pin-estado",
+        "allow-impresora-modo",
+        "allow-imprimir-crudo"
     ]
 }
