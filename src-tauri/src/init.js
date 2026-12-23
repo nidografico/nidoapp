@@ -78,6 +78,8 @@
             imprimir: function (url) { return invocar('imprimir_ticket', { url: url || null, alto: null }); },
             // 23-dic-2026: vista previa con el diálogo del sistema (Mac: el marco oculto imprimía directo sin preguntar)
             vista: function (url) { return invocar('imprimir_ticket_vista', { url: url }); },
+            // 23-dic-2026: { modo: «directo» (sin driver) | «driver», papel: 80 | 58, impresora: ¿hay una escogida e instalada? }
+            modo: function () { return invocar('impresora_modo'); },
             ajustes: function () { return invocar('abrir_config'); }
         };
     }
