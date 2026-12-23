@@ -13,6 +13,7 @@
     },
     "permissions": [
         "core:default",
-        "allow-imprimir-listo"
+        "allow-imprimir-listo",
+        "allow-imprimir-crudo"
     ]
 }
