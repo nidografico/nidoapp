@@ -133,16 +133,19 @@ header.top small { opacity: .85; }
    (la Courier fina salía clara en la térmica), letra grande (14 px; productos 15, TOTAL 20; nada menor de 12 · Erick escogió el ejemplo «Arial negrita grande») y negro
    puro (el gris la térmica lo imprime con puntitos) */
 #ticket, #ticket *:not(i) { font-family: Arial, "Helvetica Neue", Helvetica, sans-serif !important; font-weight: 700 !important; color: #000 !important; }
-#ticket { font-size: 14px; }
-#ticket .ticket-name { font-size: 20px; }
-#ticket :is(.tk-head-line, .ticket-item, .ticket-total-row, .ticket-nota) { font-size: 14px; }
-#ticket .ticket-item-name { font-size: 15px; }
-#ticket .ticket-item-details { font-size: 14px; }
-#ticket .ticket-item-details.sub { font-size: 12px; }
-#ticket .ticket-grand-total { font-size: 20px; border-top-width: 2px; }
-#ticket :is(.ticket-attended, .ticket-qr-sec, .ticket-contingencia, .ticket-banner-prueba) { font-size: 12px; }
+/* 23-dic-2026: «Tamaño al imprimir» (--tk-esc; el QR no se achica) */
+#ticket { font-size: calc(14px * var(--tk-esc, 1)); }
+#ticket .ticket-name { font-size: calc(20px * var(--tk-esc, 1)); }
+#ticket :is(.tk-head-line, .ticket-item, .ticket-total-row, .ticket-nota) { font-size: calc(14px * var(--tk-esc, 1)); }
+#ticket .ticket-item-name { font-size: calc(15px * var(--tk-esc, 1)); }
+#ticket .ticket-item-details { font-size: calc(14px * var(--tk-esc, 1)); }
+#ticket .ticket-item-details.sub { font-size: calc(12px * var(--tk-esc, 1)); }
+#ticket .ticket-grand-total { font-size: calc(20px * var(--tk-esc, 1)); border-top-width: 2px; }
+#ticket :is(.ticket-attended, .ticket-qr-sec, .ticket-contingencia, .ticket-banner-prueba) { font-size: calc(12px * var(--tk-esc, 1)); }
 #ticket :is(.ticket-separator, .ticket-qr-footer) { border-top-width: 2px; }
 #ticket .ticket-qr, #ticket .ticket-qr svg { width: 112px; height: 112px; }
+#ticket .ticket-logo { max-width: calc(120px * var(--tk-esc, 1)); max-height: calc(80px * var(--tk-esc, 1)); }
+#ticket .ticket-logo--chico { max-width: calc(80px * var(--tk-esc, 1)); max-height: calc(48px * var(--tk-esc, 1)); }
 .ticket-banner-prueba { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; font-size: 9px; font-weight: 800; text-align: center; padding: 5px 6px; margin: 0 0 8px; text-transform: uppercase; }
 .ticket-separator { border-top: 1px dashed #000; margin: 8px 0 !important; }
 .ticket-item { margin: 5px 0 !important; } .ticket-item-name { font-weight: bold; margin-bottom: 2px; overflow-wrap: anywhere; }
@@ -586,13 +589,14 @@ header.top small { opacity: .85; }
         var e = r.empresa || {}, c = r.cliente || {}, t = r.totales || {};
         // 22-dic-2026: modelo de ticket de la empresa (sistema/documento-modelo-helper.php); una copia vieja sin él sale como antes
         var tk = (r.carta || {}).ticket || {}, ver = function (k) { return tk[k] !== false; };
+        document.getElementById('ticket').style.setProperty('--tk-esc', String(Math.max(70, Math.min(100, Number(tk.escala) || 100)) / 100));
         var fecha = r.fecha.slice(8, 10) + '-' + r.fecha.slice(5, 7) + '-' + r.fecha.slice(0, 4);
         var cobro = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }[r.cobro] || r.cobro;
         var vence = r.encf.indexOf('E31') === 0 && r.vence ? r.vence.slice(8, 10) + '-' + r.vence.slice(5, 7) + '-' + r.vence.slice(0, 4) : '';
         var h = '';
         if (r.prueba) h += '<div class="ticket-banner-prueba">Documento de prueba — no tiene validez fiscal</div>';
         h += '<div class="tk-head">';
-        if (r.logo && ver('logo')) h += '<img class="ticket-logo' + (tk.logo_tam === 'pequeno' ? ' ticket-logo--chico' : '') + '" src="' + esc(r.logo) + '" alt="">';
+        if (r.logo && ver('logo')) h += '<img class="ticket-logo' + (tk.logo_tam === 'pequeno' ? ' ticket-logo--chico' : '') + '" src="' + esc(r.logo_tk || r.logo) + '" alt="">'; // logo_tk: blanco y negro para la térmica
         // Orden del modelo de papel continuo de la DGII: comercial, razón social, sucursal, «Dirección:», RNC
         var tkCom = (e.nombre_comercial_sistema || '').trim(), tkHay = tkCom && tkCom.toLowerCase() !== (e.nombre_sistema || '').toLowerCase();
         h += '<div class="ticket-name">' + esc(tkHay ? tkCom : e.nombre_sistema) + '</div>';
@@ -652,7 +656,7 @@ header.top small { opacity: .85; }
         ajustarDocTicket();
     }
     function ajustarDocTicket() {
-        (function(){function ajustar(){document.querySelectorAll('.tk-head-doc').forEach(function(e){if(!e.clientWidth)return;var s=22,f=function(){return e.scrollWidth<=e.clientWidth+1;},p=function(){e.style.fontSize=s+'px';};e.style.whiteSpace='nowrap';e.style.letterSpacing='';p();while(s>7&&!f()){s-=.25;p();}if(!f())e.style.letterSpacing='-.06em';});}ajustar();})();
+        (function(){function ajustar(){document.querySelectorAll('.tk-head-doc,#ticket .ticket-name').forEach(function(e){if(!e.clientWidth)return;var k=parseFloat(getComputedStyle(e).getPropertyValue('--tk-esc'))||1,s=(e.classList.contains('ticket-name')?20:22)*k,f=function(){return e.scrollWidth<=e.clientWidth+1;},p=function(){e.style.fontSize=s+'px';};e.style.whiteSpace='nowrap';e.style.letterSpacing='';p();while(s>7&&!f()){s-=.25;p();}if(!f())e.style.letterSpacing='-.06em';});}ajustar();})();
     }
     window.addEventListener('beforeprint', ajustarDocTicket);
 
