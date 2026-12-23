@@ -12,6 +12,11 @@
 // oculto no abre la vista previa (WKWebView manda directo a la impresora predeterminada). imprimir_ticket_vista abre el
 // ticket en la ventana de impresión fuera de la pantalla y muestra el diálogo de macOS (con su vista previa), con la hoja
 // de 80 mm y la impresora de tickets ya escogidas. La persona confirma o cancela («CANCELADO»).
+// 23-dic-2026 (Erick: «texto raro sin parar» con la «Impresora PostScript genérica» del Mac): impresión DIRECTA, sin driver.
+// El ticket se dibuja como imagen dentro de su ventana (html2canvas, en src/vendor, MIT), se pasa a ESC/POS (GS v 0, la
+// orden de imagen que entienden casi todas las térmicas) y los bytes van crudos a la impresora: Windows con WritePrinter
+// (tipo RAW) y Mac con «lp -o raw» (se salta el driver). Se escoge en el engranaje: «Directa (sin driver)» o «Con el driver»;
+// de fábrica Directa en Mac y Con el driver en Windows (allá ya funcionaba). Papel de 80 mm (576 puntos) o 58 mm (384).
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
@@ -41,12 +46,34 @@ fn ruta(app: &AppHandle) -> Option<std::path::PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("impresora.json"))
 }
 
-fn elegida(app: &AppHandle) -> String {
+fn guardado(app: &AppHandle) -> Value {
     ruta(app)
         .and_then(|r| std::fs::read_to_string(r).ok())
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|v| v.get("ticket").and_then(|x| x.as_str()).map(|s| s.trim().to_string()))
-        .unwrap_or_default()
+        .unwrap_or_else(|| json!({}))
+}
+
+fn elegida(app: &AppHandle) -> String {
+    guardado(app).get("ticket").and_then(|x| x.as_str()).map(|s| s.trim().to_string()).unwrap_or_default()
+}
+
+/// «directo» (ESC/POS crudo, sin driver) o «driver». Sin escoger: directo en Mac, driver en Windows.
+fn modo(app: &AppHandle) -> String {
+    match guardado(app).get("modo").and_then(|x| x.as_str()) {
+        Some("directo") => "directo".into(),
+        Some("driver") => "driver".into(),
+        _ => if cfg!(target_os = "macos") { "directo".into() } else { "driver".into() },
+    }
+}
+
+/// Ancho del papel en mm: 80 (de fábrica) o 58
+fn papel(app: &AppHandle) -> u32 {
+    if guardado(app).get("papel").and_then(|x| x.as_u64()) == Some(58) { 58 } else { 80 }
+}
+
+/// Puntos por línea de la impresora: 576 en 80 mm (72 mm imprimibles a 203 ppp), 384 en 58 mm
+fn puntos(app: &AppHandle) -> u32 {
+    if papel(app) == 58 { 384 } else { 576 }
 }
 
 // ---------- Lista de impresoras de esta computadora ----------
@@ -104,21 +131,49 @@ fn impresoras() -> (Vec<String>, String) {
 #[tauri::command]
 pub fn impresora_lista(app: AppHandle) -> Value {
     let (lista, pred) = impresoras();
-    json!({ "impresoras": lista, "predeterminada": pred, "elegida": elegida(&app) })
+    json!({ "impresoras": lista, "predeterminada": pred, "elegida": elegida(&app), "modo": modo(&app), "papel": papel(&app) })
 }
 
-/// Guarda la impresora de tickets de esta computadora («» = ninguna: vuelve la ventana de imprimir de siempre)
+/// Lo que necesita saber la página para escoger cómo imprimir (sin pasarle la lista de impresoras)
 #[tauri::command]
-pub fn impresora_guardar(app: AppHandle, nombre: String) -> Result<Value, String> {
-    let nombre = nombre.trim().to_string();
+pub fn impresora_modo(app: AppHandle) -> Value {
+    json!({ "modo": modo(&app), "papel": papel(&app), "impresora": impresora_lista_para_usar(&app).is_ok() })
+}
+
+/// Guarda la impresora de tickets de esta computadora («» = ninguna: vuelve la ventana de imprimir de siempre).
+/// `modo` («directo» | «driver») y `papel` (80 | 58) son opcionales: sin ellos se conserva lo que había.
+#[tauri::command]
+pub fn impresora_guardar(app: AppHandle, nombre: Option<String>, modo: Option<String>, papel: Option<u32>) -> Result<Value, String> {
+    let antes = guardado(&app);
+    let nombre = match nombre {
+        Some(n) => n.trim().to_string(),
+        None => elegida(&app),
+    };
     if !nombre.is_empty() && !impresoras().0.contains(&nombre) {
         return Err("Esa impresora no está instalada en esta computadora.".into());
     }
+    let modo = match modo.as_deref() {
+        Some("directo") | Some("driver") => modo.clone(),
+        Some(_) => return Err("Modo de impresión no válido.".into()),
+        None => antes.get("modo").and_then(|x| x.as_str()).map(|s| s.to_string()),
+    };
+    let papel = match papel {
+        Some(58) | Some(80) => papel,
+        Some(_) => return Err("El papel es de 80 o de 58 mm.".into()),
+        None => antes.get("papel").and_then(|x| x.as_u64()).map(|x| x as u32),
+    };
     let r = ruta(&app).ok_or("No se encontró la carpeta de la app")?;
     if let Some(d) = r.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&r, json!({ "ticket": nombre }).to_string()).map_err(|e| e.to_string())?;
+    let mut v = json!({ "ticket": nombre });
+    if let Some(m) = modo {
+        v["modo"] = json!(m);
+    }
+    if let Some(p) = papel {
+        v["papel"] = json!(p);
+    }
+    std::fs::write(&r, v.to_string()).map_err(|e| e.to_string())?;
     Ok(impresora_lista(app))
 }
 
@@ -132,6 +187,240 @@ fn impresora_lista_para_usar(app: &AppHandle) -> Result<String, String> {
         return Err("NO_ENCONTRADA".into());
     }
     Ok(nombre)
+}
+
+// ---------- Impresión directa (ESC/POS crudo, sin driver) ----------
+
+/// html2canvas 1.4.1 (MIT, src/vendor/LICENSE-html2canvas.txt): dibuja el ticket como imagen dentro de su ventana
+const H2C_JS: &str = include_str!("vendor/html2canvas.min.js");
+
+/// Trabajos de impresión directa esperando los bytes de su ventana: id → (aviso, impresora, ventana que se cierra al final)
+struct Trabajo {
+    tx: mpsc::Sender<Result<(), String>>,
+    nombre: String,
+    cerrar: Option<String>,
+}
+
+fn trabajos() -> &'static Mutex<HashMap<String, Trabajo>> {
+    static T: OnceLock<Mutex<HashMap<String, Trabajo>>> = OnceLock::new();
+    T.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// JS que dibuja `selector` a `ancho` puntos, lo pasa a ESC/POS y devuelve los bytes con imprimir_crudo.
+/// Blanco y negro por umbral (el ticket es texto negro sobre blanco); bandas de 255 filas (GS v 0), avance y corte parcial.
+fn raster_js(id: &str, selector: &str, ancho: u32) -> String {
+    format!(
+        r#";(function () {{
+    var id = {id}, sel = {sel}, W = {ancho};
+    function enviar(datos, error) {{
+        try {{ window.__TAURI_INTERNALS__.invoke('imprimir_crudo', {{ id: id, datos: datos, error: error }}); }} catch (e) {{}}
+    }}
+    function fallo(e) {{ enviar('', String((e && e.message) || e || 'sin detalle')); }}
+    try {{
+        var el = document.querySelector(sel);
+        if (!el || typeof html2canvas !== 'function') {{ fallo(el ? 'no cargó el dibujo del ticket' : 'NO_TICKET'); return; }}
+        var ancho = el.getBoundingClientRect().width || 1;
+        html2canvas(el, {{
+            scale: W / ancho, backgroundColor: '#ffffff', useCORS: true, logging: false,
+            ignoreElements: function (n) {{ return !!(n.classList && (n.classList.contains('no-print') || n.classList.contains('ticket-actions'))); }}
+        }}).then(function (c) {{
+            var w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data;
+            var bw = Math.ceil(W / 8), out = [0x1b, 0x40];
+            for (var y0 = 0; y0 < h; y0 += 255) {{
+                var hh = Math.min(255, h - y0);
+                out.push(0x1d, 0x76, 0x30, 0, bw & 255, bw >> 8, hh & 255, hh >> 8);
+                for (var y = y0; y < y0 + hh; y++) {{
+                    for (var bx = 0; bx < bw; bx++) {{
+                        var b = 0;
+                        for (var k = 0; k < 8; k++) {{
+                            var x = bx * 8 + k;
+                            if (x >= w) continue;
+                            var i = (y * w + x) * 4;
+                            if (d[i + 3] > 40 && (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) < 170000) b |= 0x80 >> k;
+                        }}
+                        out.push(b);
+                    }}
+                }}
+            }}
+            out.push(0x1b, 0x64, 4, 0x1d, 0x56, 0x42, 0);
+            var bin = '';
+            for (var j = 0; j < out.length; j += 8192) bin += String.fromCharCode.apply(null, out.slice(j, j + 8192));
+            enviar(btoa(bin), null);
+        }}).catch(fallo);
+    }} catch (e) {{ fallo(e); }}
+}})();"#,
+        id = serde_json::to_string(id).unwrap_or_default(),
+        sel = serde_json::to_string(selector).unwrap_or_default(),
+        ancho = ancho
+    )
+}
+
+/// Empieza un trabajo directo en `webview`: carga html2canvas, dibuja `selector` y espera los bytes (imprimir_crudo)
+fn empezar_directo(app: &AppHandle, webview: &tauri::Webview, selector: &str, nombre: String, cerrar: Option<String>, tx: mpsc::Sender<Result<(), String>>) {
+    let id = format!(
+        "tk-{}-{}",
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0),
+        webview.label()
+    );
+    let js = format!("{}\n{}", H2C_JS, raster_js(&id, selector, puntos(app)));
+    if let Ok(mut t) = trabajos().lock() {
+        t.insert(id.clone(), Trabajo { tx, nombre, cerrar });
+    }
+    if let Err(e) = webview.eval(&js) {
+        if let Some(t) = trabajos().lock().ok().and_then(|mut t| t.remove(&id)) {
+            let _ = t.tx.send(Err(format!("FALLO: {e}")));
+        }
+    }
+}
+
+/// Lo llama la página con los bytes ESC/POS del ticket (o el error al dibujarlo). Solo trabajos empezados por la app.
+#[tauri::command]
+pub async fn imprimir_crudo(app: AppHandle, id: String, datos: String, error: Option<String>) -> Result<(), String> {
+    use base64::Engine;
+    let Some(t) = trabajos().lock().ok().and_then(|mut t| t.remove(&id)) else {
+        return Err("No permitido".into());
+    };
+    let r = match error.filter(|e| !e.trim().is_empty()) {
+        Some(e) if e == "NO_TICKET" => Err("NO_TICKET".to_string()),
+        Some(e) => Err(format!("FALLO: {e}")),
+        None => match base64::engine::general_purpose::STANDARD.decode(datos.as_bytes()) {
+            Ok(b) if b.len() > 10 => {
+                let nombre = t.nombre.clone();
+                tauri::async_runtime::spawn_blocking(move || enviar_crudo(&nombre, &b)).await.unwrap_or(Err("FALLO: se interrumpió".into()))
+            }
+            _ => Err("FALLO: el ticket salió vacío".into()),
+        },
+    };
+    let _ = t.tx.send(r);
+    if let Some(etiqueta) = t.cerrar {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(800));
+            if let Some(w) = app.get_webview_window(&etiqueta) {
+                let _ = w.close();
+            }
+        });
+    }
+    Ok(())
+}
+
+/// Windows: los bytes van tal cual a la cola de la impresora (tipo RAW: el driver no los toca)
+#[cfg(windows)]
+fn enviar_crudo(nombre: &str, datos: &[u8]) -> Result<(), String> {
+    use windows::core::{HSTRING, PWSTR};
+    use windows::Win32::Graphics::Printing::{
+        ClosePrinter, EndDocPrinter, EndPagePrinter, OpenPrinterW, StartDocPrinterW, StartPagePrinter, WritePrinter, DOC_INFO_1W, PRINTER_HANDLE,
+    };
+    unsafe {
+        let mut h = PRINTER_HANDLE::default();
+        OpenPrinterW(&HSTRING::from(nombre), &mut h, None).map_err(|e| format!("FALLO: no se pudo abrir la impresora ({e})"))?;
+        let mut doc: Vec<u16> = "Ticket\0".encode_utf16().collect();
+        let mut tipo: Vec<u16> = "RAW\0".encode_utf16().collect();
+        let info = DOC_INFO_1W { pDocName: PWSTR(doc.as_mut_ptr()), pOutputFile: PWSTR::null(), pDatatype: PWSTR(tipo.as_mut_ptr()) };
+        let r = (|| {
+            if StartDocPrinterW(h, 1, &info) == 0 {
+                return Err("FALLO: la impresora no aceptó el trabajo".to_string());
+            }
+            let mut r = Ok(());
+            if StartPagePrinter(h).as_bool() {
+                let mut escritos = 0u32;
+                if !WritePrinter(h, datos.as_ptr() as *const _, datos.len() as u32, &mut escritos).as_bool() || escritos as usize != datos.len() {
+                    r = Err("FALLO: no se pudo enviar el ticket completo".to_string());
+                }
+                let _ = EndPagePrinter(h);
+            } else {
+                r = Err("FALLO: la impresora no empezó la página".to_string());
+            }
+            let _ = EndDocPrinter(h);
+            r
+        })();
+        let _ = ClosePrinter(h);
+        r
+    }
+}
+
+/// Mac: «lp -o raw» manda los bytes sin pasar por el filtro del driver (con la «PostScript genérica» salía texto raro)
+#[cfg(target_os = "macos")]
+fn enviar_crudo(nombre: &str, datos: &[u8]) -> Result<(), String> {
+    let cola = cola_cups(nombre);
+    let archivo = std::env::temp_dir().join(format!(
+        "ticket-{}.bin",
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+    ));
+    std::fs::write(&archivo, datos).map_err(|e| format!("FALLO: {e}"))?;
+    let salida = std::process::Command::new("/usr/bin/lp").arg("-d").arg(&cola).arg("-o").arg("raw").arg(&archivo).output();
+    let _ = std::fs::remove_file(&archivo);
+    match salida {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => Err(format!("FALLO: {}", String::from_utf8_lossy(&o.stderr).trim())),
+        Err(e) => Err(format!("FALLO: {e}")),
+    }
+}
+
+/// Nombre de la cola CUPS de la impresora: macOS muestra el nombre bonito («POS-80 Printer») y lp quiere la cola
+/// («POS_80_Printer»). Se busca la cola cuyo printer-info es ese nombre; si no, el nombre con _ en vez de símbolos.
+#[cfg(target_os = "macos")]
+fn cola_cups(nombre: &str) -> String {
+    let colas: Vec<String> = std::process::Command::new("/usr/bin/lpstat")
+        .arg("-e")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
+        .unwrap_or_default();
+    if colas.iter().any(|c| c == nombre) {
+        return nombre.to_string();
+    }
+    for c in &colas {
+        if let Ok(o) = std::process::Command::new("/usr/bin/lpoptions").arg("-p").arg(c).output() {
+            if info_cups(&String::from_utf8_lossy(&o.stdout)).as_deref() == Some(nombre) {
+                return c.clone();
+            }
+        }
+    }
+    nombre.chars().map(|ch| if ch.is_ascii_alphanumeric() || ch == '-' { ch } else { '_' }).collect()
+}
+
+/// printer-info=… de la salida de lpoptions (con comillas simples o con espacios escapados)
+#[cfg(any(target_os = "macos", test))]
+fn info_cups(salida: &str) -> Option<String> {
+    let i = salida.find("printer-info=")? + "printer-info=".len();
+    let resto = &salida[i..];
+    if let Some(r) = resto.strip_prefix('\'') {
+        return r.find('\'').map(|f| r[..f].to_string());
+    }
+    let mut v = String::new();
+    let mut esc = false;
+    for ch in resto.chars() {
+        if esc {
+            v.push(ch);
+            esc = false;
+        } else if ch == '\\' {
+            esc = true;
+        } else if ch == ' ' {
+            break;
+        } else {
+            v.push(ch);
+        }
+    }
+    Some(v)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn enviar_crudo(_nombre: &str, _datos: &[u8]) -> Result<(), String> {
+    Err("FALLO: la impresión directa no está disponible en este sistema".into())
+}
+
+#[cfg(test)]
+mod pruebas_directo {
+    #[test]
+    fn info_de_lpoptions() {
+        assert_eq!(super::info_cups("copies=1 printer-info='POS-80 Printer' printer-is-shared=false").as_deref(), Some("POS-80 Printer"));
+        assert_eq!(super::info_cups("device-uri=usb://x printer-info=POS\\ 80 printer-type=1").as_deref(), Some("POS 80"));
+        assert_eq!(super::info_cups("copies=1"), None);
+    }
+    #[test]
+    fn js_del_raster_lleva_el_ancho_y_el_corte() {
+        let js = super::raster_js("tk-1", ".ticket-container", 576);
+        assert!(js.contains("W = 576") && js.contains("\".ticket-container\"") && js.contains("0x1d, 0x56, 0x42"));
+    }
 }
 
 // ---------- Imprimir una página sin diálogo ----------
@@ -406,7 +695,12 @@ pub async fn imprimir_ticket(app: AppHandle, webview: tauri::Webview, url: Optio
         }
         None => {
             let (tx, rx) = mpsc::channel();
-            imprimir_pagina(&webview, nombre.clone(), alto.unwrap_or(0.0).max(0.0), Box::new(move |r| { let _ = tx.send(r); }));
+            if modo(&app) == "directo" {
+                // Venta sin conexión (ui/venta.html): el ticket está en #ticket de esta misma ventana
+                empezar_directo(&app, &webview, "#ticket", nombre.clone(), None, tx);
+            } else {
+                imprimir_pagina(&webview, nombre.clone(), alto.unwrap_or(0.0).max(0.0), Box::new(move |r| { let _ = tx.send(r); }));
+            }
             esperar(rx, 45).await?;
         }
     }
@@ -472,6 +766,11 @@ pub fn imprimir_listo(app: AppHandle, webview: tauri::Webview, alto: f64, ok: bo
             return Ok(());
         }
     };
+    if modo(&app) == "directo" {
+        // Sin driver: la ventana dibuja el ticket y manda los bytes ESC/POS (imprimir_crudo la cierra al terminar)
+        empezar_directo(&app, &webview, ".ticket-container", nombre, Some(etiqueta.clone()), tx);
+        return Ok(());
+    }
     imprimir_pagina(
         &webview,
         nombre,
