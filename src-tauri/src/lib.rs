@@ -573,6 +573,7 @@ pub fn run() {
         impresora::impresora_guardar,
         impresora::imprimir_ticket,
         impresora::imprimir_prueba,
+        impresora::imprimir_ticket_vista,
         impresora::imprimir_listo
     ]);
     #[cfg(mobile)]
