@@ -225,7 +225,13 @@ fn raster_js(id: &str, selector: &str, ancho: u32) -> String {
             ignoreElements: function (n) {{ return !!(n.classList && (n.classList.contains('no-print') || n.classList.contains('ticket-actions'))); }}
         }}).then(function (c) {{
             var w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data;
-            var bw = Math.ceil(W / 8), out = [0x1b, 0x40];
+            // 23-dic-2026 (Erick, Mac: «imprimo y sale bien, lo vuelvo a imprimir y el logo sale con código… y así»): un
+            // trabajo anterior (el driver del Mac u otro programa) puede dejar la impresora esperando el resto de una imagen;
+            // los primeros bytes del ticket siguiente (el logo, arriba) se los come como imagen y salen como basura. Antes de
+            // empezar: una banda de ceros (la impresora los ignora si está lista; si esperaba imagen, la completa en blanco)
+            // y ESC @ (reiniciar).
+            var bw = Math.ceil(W / 8), out = new Array(bw * 255).fill(0);
+            out.push(0x1b, 0x40);
             for (var y0 = 0; y0 < h; y0 += 255) {{
                 var hh = Math.min(255, h - y0);
                 out.push(0x1d, 0x76, 0x30, 0, bw & 255, bw >> 8, hh & 255, hh >> 8);
