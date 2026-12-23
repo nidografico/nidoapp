@@ -732,17 +732,22 @@ header.top small { opacity: .85; }
         // 22-dic-2026 (pedido de Erick): el ticket va directo a la impresora POS escogida en el engranaje (src/impresora.rs);
         // si no hay o no aparece, la ventana de imprimir de siempre y un aviso
         ajustarDocTicket();
-        // 22-dic-2026 (decisión de Erick: «Siempre la vista previa»): la ventana de imprimir con su vista previa
-        dialogo();
+        // 22-dic-2026 (decisión de Erick: «Siempre la vista previa»): con el driver, la ventana de imprimir con su vista previa.
+        // 23-dic-2026: con «Directa (sin driver)» en el engranaje, el ticket sale directo como imagen ESC/POS (src/impresora.rs)
+        invocar('impresora_modo').then(function (m) {
+            if (!m || m.modo !== 'directo') { dialogo(); return; }
+            if (!m.impresora) { dialogo(); aviso('Para que el ticket salga directo, escoge la impresora de tickets en el engranaje de la app (Ajustes).'); return; }
+            directo();
+        }).catch(function () { dialogo(); });
         return;
-        invocar('imprimir_ticket', { url: null, alto: $('ticket').offsetHeight || null }).then(function (nombre) { // eslint-disable-line no-unreachable
+        function directo() { invocar('imprimir_ticket', { url: null, alto: $('ticket').offsetHeight || null }).then(function (nombre) {
             aviso('Ticket enviado a ' + esc(nombre || 'la impresora') + '.', 'bien');
         }).catch(function (err) {
             var c = String(err || '');
             dialogo();
             if (c.indexOf('SIN_IMPRESORA') === 0) aviso('Para que el ticket salga directo, escoge la impresora de tickets en el engranaje de la app (Ajustes).');
             else if (c.indexOf('NO_ENCONTRADA') === 0) aviso('No se encontró la impresora de tickets (¿apagada o desconectada?): se abrió la ventana de imprimir.', 'mal');
-        });
+        }); }
     }
     $('imprimir').onclick = function () { imprimirComo('ticket'); };
     $('imprimirCarta').onclick = function () { imprimirComo('carta'); };
