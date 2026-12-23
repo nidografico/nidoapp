@@ -53,6 +53,7 @@ h3.sub { margin: 8px 0 -2px; font-size: 12px; font-weight: 700; color: var(--sub
 #impLista .msg { margin: 0; }
 .herr button:disabled { opacity: .45; cursor: not-allowed; }
 .op .ia-tag { margin-left: auto; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #ecfdf3; color: var(--ok); }
+section[hidden] { display: none !important; }
 #ia.enfoque { box-shadow: 0 0 0 3px #12b76a; }
 @media (prefers-color-scheme: dark) {
     :root { --tinta: #f2f4f7; --sub: #98a2b3; --linea: rgba(255,255,255,.1); --suave: rgba(255,255,255,.06); --fondo: #0e1116; }
@@ -87,7 +88,8 @@ h3.sub { margin: 8px 0 -2px; font-size: 12px; font-weight: 700; color: var(--sub
         </div>
     </section>
 
-    <section id="ia">
+    <!-- 23-dic-2026 (pedido de Erick): agente oculto por ahora (en el panel: app_agente_visible). Quitar hidden para volver -->
+    <section id="ia" hidden>
         <h2>🤖 Asistente local (gratis)</h2>
         <p class="nota">El agente del panel responde con los datos de tu empresa usando una IA que corre en <b>esta computadora</b> (Ollama). Sin costo y sin enviar tus datos a terceros.</p>
         <div class="ia-paso" id="iaOllama"></div>
