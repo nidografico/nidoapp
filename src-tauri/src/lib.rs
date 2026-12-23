@@ -574,7 +574,9 @@ pub fn run() {
         impresora::imprimir_ticket,
         impresora::imprimir_prueba,
         impresora::imprimir_ticket_vista,
-        impresora::imprimir_listo
+        impresora::imprimir_listo,
+        impresora::impresora_modo,
+        impresora::imprimir_crudo
     ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![leer_config, abrir_enlace]);
