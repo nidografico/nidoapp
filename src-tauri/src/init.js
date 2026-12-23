@@ -76,6 +76,8 @@
         window.NIDO_APP.ticket = 1;
         window.nidoTicket = {
             imprimir: function (url) { return invocar('imprimir_ticket', { url: url || null, alto: null }); },
+            // 23-dic-2026: vista previa con el diálogo del sistema (Mac: el marco oculto imprimía directo sin preguntar)
+            vista: function (url) { return invocar('imprimir_ticket_vista', { url: url }); },
             ajustes: function () { return invocar('abrir_config'); }
         };
     }
