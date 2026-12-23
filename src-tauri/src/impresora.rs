@@ -8,8 +8,12 @@
 // - Si no hay impresora escogida o no aparece, la página abre la ventana de imprimir de siempre con un aviso
 //   (códigos SIN_IMPRESORA / NO_ENCONTRADA / NO_TICKET / TIEMPO / FALLO: …).
 // Windows: WebView2 (ICoreWebView2_16::Print con PrinterName). Mac: WKWebView printOperation sin panel.
+// 23-dic-2026 (Erick: «en Mac sale un montón de errores y el ticket no para de imprimir»): en Mac, print() desde un marco
+// oculto no abre la vista previa (WKWebView manda directo a la impresora predeterminada). imprimir_ticket_vista abre el
+// ticket en la ventana de impresión fuera de la pantalla y muestra el diálogo de macOS (con su vista previa), con la hoja
+// de 80 mm y la impresora de tickets ya escogidas. La persona confirma o cancela («CANCELADO»).
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
@@ -25,6 +29,12 @@ type Fin = Box<dyn FnOnce(Result<(), String>) + Send + 'static>;
 fn pendientes() -> &'static Mutex<HashMap<String, mpsc::Sender<Result<(), String>>>> {
     static P: OnceLock<Mutex<HashMap<String, mpsc::Sender<Result<(), String>>>>> = OnceLock::new();
     P.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Ventanas de impresión que muestran el diálogo de macOS en vez de imprimir solas
+fn con_dialogo() -> &'static Mutex<HashSet<String>> {
+    static D: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    D.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
 fn ruta(app: &AppHandle) -> Option<std::path::PathBuf> {
@@ -230,6 +240,61 @@ fn imprimir_pagina(webview: &tauri::Webview, nombre: String, alto_px: f64, fin: 
     }
 }
 
+/// Muestra el diálogo de imprimir con la vista previa (Mac). `nombre` = impresora sugerida ("" = la predeterminada).
+fn imprimir_pagina_dialogo(webview: &tauri::Webview, nombre: String, alto_px: f64, fin: Fin) {
+    let fin = Arc::new(Mutex::new(Some(fin)));
+    let fin_error = fin.clone();
+    let avisar = move |f: &Arc<Mutex<Option<Fin>>>, r: Result<(), String>| {
+        if let Some(cb) = f.lock().ok().and_then(|mut g| g.take()) {
+            cb(r);
+        }
+    };
+    let avisar_error = avisar.clone();
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (&nombre, alto_px);
+        let r = webview.print().map_err(|e| format!("FALLO: {e}"));
+        avisar(&fin, r);
+        let _ = (&fin_error, &avisar_error);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let r = webview.with_webview(move |pw| unsafe {
+            use objc2_app_kit::{NSPrintInfo, NSPrinter};
+            use objc2_foundation::{NSSize, NSString};
+            use objc2_web_kit::WKWebView;
+            let wk: &WKWebView = &*(pw.inner() as *const WKWebView);
+            let info = NSPrintInfo::new();
+            if !nombre.is_empty() {
+                if let Some(impresora) = NSPrinter::printerWithName(&NSString::from_str(&nombre)) {
+                    info.setPrinter(&impresora);
+                }
+            }
+            info.setTopMargin(0.0);
+            info.setBottomMargin(0.0);
+            info.setLeftMargin(0.0);
+            info.setRightMargin(0.0);
+            info.setHorizontallyCentered(false);
+            info.setVerticallyCentered(false);
+            if alto_px > 0.0 {
+                info.setPaperSize(NSSize::new(ANCHO_MM / 25.4 * 72.0, (alto_px + EXTRA_PX) * 0.75));
+            }
+            let op = wk.printOperationWithPrintInfo(&info);
+            op.setShowsPrintPanel(true);
+            op.setShowsProgressPanel(true);
+            if let Some(v) = op.view() {
+                v.setFrame(wk.frame());
+            }
+            // Diálogo propio (no pegado a la ventana de impresión, que está fuera de la pantalla)
+            let ok = op.runOperation();
+            avisar(&fin, if ok { Ok(()) } else { Err("CANCELADO".into()) });
+        });
+        if let Err(e) = r {
+            avisar_error(&fin_error, Err(format!("FALLO: {e}")));
+        }
+    }
+}
+
 /// Espera el aviso de la impresión (sin trabar la pantalla)
 async fn esperar(rx: mpsc::Receiver<Result<(), String>>, segundos: u64) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(segundos)).unwrap_or(Err("TIEMPO".into())))
@@ -264,13 +329,16 @@ const LISTO_JS: &str = r#"(function () {
 })();"#;
 
 /// Abre `url` en una ventana de impresión fuera de la pantalla y espera a que el ticket salga
-async fn imprimir_en_ventana(app: &AppHandle, url: WebviewUrl) -> Result<(), String> {
+async fn imprimir_en_ventana(app: &AppHandle, url: WebviewUrl, dialogo: bool) -> Result<(), String> {
     let etiqueta = format!(
         "imp-{}",
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
     );
     let (tx, rx) = mpsc::channel();
     pendientes().lock().map_err(|e| e.to_string())?.insert(etiqueta.clone(), tx);
+    if dialogo {
+        con_dialogo().lock().map_err(|e| e.to_string())?.insert(etiqueta.clone());
+    }
     let host = Url::parse(&crate::texto(&crate::base(), "servidor", ""))
         .ok()
         .and_then(|u| u.host_str().map(|h| h.to_string()))
@@ -288,16 +356,42 @@ async fn imprimir_en_ventana(app: &AppHandle, url: WebviewUrl) -> Result<(), Str
         .build();
     if let Err(e) = creada {
         pendientes().lock().ok().map(|mut p| p.remove(&etiqueta));
+        con_dialogo().lock().ok().map(|mut d| d.remove(&etiqueta));
         return Err(format!("FALLO: {e}"));
     }
-    let r = esperar(rx, 45).await;
+    // Con diálogo se espera a que la persona confirme (hasta 10 minutos)
+    let r = esperar(rx, if dialogo { 600 } else { 45 }).await;
     pendientes().lock().ok().map(|mut p| p.remove(&etiqueta));
+    con_dialogo().lock().ok().map(|mut d| d.remove(&etiqueta));
     if r.is_err() {
         if let Some(w) = app.get_webview_window(&etiqueta) {
             let _ = w.close();
         }
     }
     r
+}
+
+/// Dirección del ticket: solo del servidor de la app y sin ?print=1 (abriría la ventana de imprimir del propio ticket)
+fn url_ticket(u: &str) -> Result<Url, String> {
+    let mut u = Url::parse(u).map_err(|_| "FALLO: dirección del ticket no válida".to_string())?;
+    let host = Url::parse(&crate::texto(&crate::base(), "servidor", ""))
+        .ok()
+        .and_then(|x| x.host_str().map(|h| h.to_string()))
+        .unwrap_or_default();
+    if !crate::es_interna(&u, &host) {
+        return Err("FALLO: el ticket no es del servidor de la app".into());
+    }
+    let resto: Vec<(String, String)> = u.query_pairs().filter(|(k, _)| k != "print").map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    u.query_pairs_mut().clear().extend_pairs(resto);
+    Ok(u)
+}
+
+/// Vista previa del ticket con el diálogo de imprimir del sistema (Mac), sin otra ventana visible.
+/// La impresora de tickets escogida va sugerida si está instalada; si no, la predeterminada.
+#[tauri::command]
+pub async fn imprimir_ticket_vista(app: AppHandle, url: String) -> Result<(), String> {
+    let u = url_ticket(&url)?;
+    imprimir_en_ventana(&app, WebviewUrl::External(u), true).await
 }
 
 /// Imprime un ticket sin la ventana de imprimir.
@@ -308,18 +402,7 @@ pub async fn imprimir_ticket(app: AppHandle, webview: tauri::Webview, url: Optio
     let nombre = impresora_lista_para_usar(&app)?;
     match url.filter(|u| !u.trim().is_empty()) {
         Some(u) => {
-            let mut u = Url::parse(&u).map_err(|_| "FALLO: dirección del ticket no válida".to_string())?;
-            let host = Url::parse(&crate::texto(&crate::base(), "servidor", ""))
-                .ok()
-                .and_then(|x| x.host_str().map(|h| h.to_string()))
-                .unwrap_or_default();
-            if !crate::es_interna(&u, &host) {
-                return Err("FALLO: el ticket no es del servidor de la app".into());
-            }
-            // ?print=1 abriría la ventana de imprimir del propio ticket
-            let resto: Vec<(String, String)> = u.query_pairs().filter(|(k, _)| k != "print").map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
-            u.query_pairs_mut().clear().extend_pairs(resto);
-            imprimir_en_ventana(&app, WebviewUrl::External(u)).await?;
+            imprimir_en_ventana(&app, WebviewUrl::External(url_ticket(&u)?), false).await?;
         }
         None => {
             let (tx, rx) = mpsc::channel();
@@ -334,7 +417,7 @@ pub async fn imprimir_ticket(app: AppHandle, webview: tauri::Webview, url: Optio
 #[tauri::command]
 pub async fn imprimir_prueba(app: AppHandle) -> Result<String, String> {
     let nombre = impresora_lista_para_usar(&app)?;
-    imprimir_en_ventana(&app, WebviewUrl::App("prueba-ticket.html".into())).await?;
+    imprimir_en_ventana(&app, WebviewUrl::App("prueba-ticket.html".into()), false).await?;
     Ok(nombre)
 }
 
@@ -364,6 +447,21 @@ pub fn imprimir_listo(app: AppHandle, webview: tauri::Webview, alto: f64, ok: bo
     if !ok {
         let _ = tx.send(Err("NO_TICKET".into()));
         cerrar(0);
+        return Ok(());
+    }
+    if con_dialogo().lock().map(|d| d.contains(&etiqueta)).unwrap_or(false) {
+        // Vista previa (Mac): la impresora de tickets va sugerida; sin ella, la predeterminada del sistema
+        let sugerida = impresora_lista_para_usar(&app).unwrap_or_default();
+        imprimir_pagina_dialogo(
+            &webview,
+            sugerida,
+            alto.max(0.0),
+            Box::new(move |r| {
+                let cancelado = r.is_err();
+                let _ = tx.send(r);
+                cerrar(if cancelado { 0 } else if cfg!(target_os = "macos") { 20 } else { 1 });
+            }),
+        );
         return Ok(());
     }
     let nombre = match impresora_lista_para_usar(&app) {
