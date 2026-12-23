@@ -74,6 +74,9 @@ const COMANDOS: &[&str] = &[
     "imprimir_prueba",
     "imprimir_ticket_vista",
     "imprimir_listo",
+    // 23-dic-2026: impresión directa sin driver (ESC/POS crudo). imprimir_crudo: ventana «imp-…» y venta sin conexión
+    "impresora_modo",
+    "imprimir_crudo",
 ];
 
 fn main() {
