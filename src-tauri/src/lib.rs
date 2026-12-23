@@ -583,16 +583,14 @@ pub fn run() {
     builder
         .setup(|app| {
             crear_ventana(app.handle(), "main", WebviewUrl::App("index.html".into()))?;
-            // Primera vez en esta computadora: a los pocos segundos se abre el asistente local para instalarlo (una sola vez)
+            // 23-dic-2026 (pedido de Erick): el agente está oculto por ahora, así que la primera vez ya no se abre el
+            // asistente local (antes: a los 6 s, una sola vez). Para volver, devolver aquí el std::thread::spawn con
+            // abrir_asistente(h) y quitar «hidden» de la sección #ia en ui/config.html.
             #[cfg(desktop)]
             {
                 let h = app.handle().clone();
                 if !ia::existe_config(&h) {
                     let _ = ia::guardar_json(&h, &serde_json::json!({ "modelo": "", "activo": false, "visto": true }));
-                    std::thread::spawn(move || {
-                        std::thread::sleep(std::time::Duration::from_secs(6));
-                        let _ = tauri::async_runtime::block_on(abrir_asistente(h));
-                    });
                 }
             }
             Ok(())
