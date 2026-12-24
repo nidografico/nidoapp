@@ -554,6 +554,10 @@ pub(crate) fn firmar_interno(app: &AppHandle, empresa: &str, xml: &str, fecha_ho
         "ANECF" => crate::pin::pedir_pin(app, "Anular e-NCF ante la DGII")?,
         "ACECF" => crate::pin::pedir_pin(app, "Aprobación comercial de una factura de proveedor")?,
         "SemillaModel" => crate::pin::asegurar_local(app, "Entrar a la DGII")?,
+        // 24-dic-2026 (decisión de Erick): el acuse de recibo se firma sin PIN mientras la app esté abierta. Solo dice «recibí
+        // tu factura» (no sirve para facturar ni anular) y la DGII lo exige en segundos, a cualquier hora (bares de noche).
+        // El RNC del comprador ya se comprobó arriba: solo acuses de la empresa de este certificado.
+        "ARECF" => {}
         _ if remoto => crate::pin::asegurar_autorizado(app, &motivo_de(&raiz, xml))?,
         _ => crate::pin::asegurar_local(app, &motivo_de(&raiz, xml))?,
     }
