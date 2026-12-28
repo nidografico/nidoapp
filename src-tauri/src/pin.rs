@@ -7,7 +7,8 @@
 //     (reglas_firma_guardar). El panel no puede leerlas para cambiarlas ni pedir firmas fuera de ellas.
 //   * Ese tiempo vale para lo que pide el panel (servidor). Lo que se hace en las ventanas locales de la app (venta sin
 //     conexión, archivo del portal) y la semilla de la DGII siguen con 1 hora (LOCAL).
-//   * Anulaciones (ANECF) y aprobaciones comerciales (ACECF) piden el PIN siempre (pedir_pin).
+//   * Las anulaciones (ANECF) piden el PIN siempre (pedir_pin). 27-dic-2026 (Erick): la aprobación comercial (ACECF) ya no;
+//     sigue la regla de firma automática del dueño, como los e-CF.
 // - 5 fallos seguidos bloquean 15 minutos (queda guardado: cerrar la app no lo salta).
 // - Olvido: volver a cargar el certificado con la contraseña del P12 y elegir un PIN nuevo.
 use crate::firma;
@@ -273,7 +274,7 @@ pub fn reglas_firma(app: AppHandle, window: tauri::WebviewWindow) -> Result<Valu
     Ok(json!({
         "regla_min": regla_min(&app),
         "opciones": OPCIONES_MIN.iter().map(|(m, t)| json!({ "min": m, "texto": t })).collect::<Vec<_>>(),
-        "siempre_pin": ["Anulaciones de e-NCF (ANECF)", "Aprobación comercial (ACECF)"],
+        "siempre_pin": ["Anulaciones de e-NCF (ANECF)"],
     }))
 }
 
