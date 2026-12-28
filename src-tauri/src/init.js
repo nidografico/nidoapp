@@ -107,18 +107,38 @@
     if (!android && /^https?:$/.test(location.protocol) && window.top === window) {
         (function () {
             var caja = null, fallos = 0;
+            // 28-dic-2026 (pedido de Erick): sin internet se dice si esta PC sigue vendiendo (contingencia, con e-NCF reservados)
+            // o queda bloqueada (sin comprobantes). El panel (offline-puente.js) pone su propio aviso: entonces aquí no se pone nada.
             function mostrar(sin) {
                 if (!sin) { if (caja) caja.hidden = true; return; }
-                if (!caja) {
-                    caja = document.createElement('div');
-                    caja.setAttribute('role', 'alert');
-                    caja.setAttribute('style', 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:12px;align-items:center;'
-                        + 'max-width:calc(100vw - 32px);padding:10px 14px;border-radius:12px;background:#b42318;color:#fff;font:14px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35)');
-                    caja.innerHTML = '<span>Sin conexión con el servidor.</span><button type="button" style="font:700 13px system-ui;padding:7px 12px;border-radius:9px;border:0;background:#fff;color:#b42318;cursor:pointer">Vender sin conexión</button>';
-                    caja.querySelector('button').addEventListener('click', function () { invocar('abrir_venta_offline').catch(function () {}); });
-                    (document.body || document.documentElement).appendChild(caja);
-                }
-                caja.hidden = false;
+                try { if (window.OfflinePuente && window.OfflinePuente.contingencia) { if (caja) caja.hidden = true; return; } } catch (e) {}
+                invocar('offline_empresas').catch(function () { return []; }).then(function (lista) {
+                    var e32 = 0, e31 = 0;
+                    (Array.isArray(lista) ? lista : []).forEach(function (x) {
+                        var b = (x && x.bloques) || {};
+                        e32 += Number((b.E32 || {}).restantes) || 0;
+                        e31 += Number((b.E31 || {}).restantes) || 0;
+                    });
+                    var sigue = e32 + e31 > 0;
+                    if (!caja) {
+                        caja = document.createElement('div');
+                        caja.setAttribute('role', 'alert');
+                        caja.setAttribute('data-nido-cont', '');
+                        (document.body || document.documentElement).appendChild(caja);
+                    }
+                    caja.setAttribute('style', 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:12px;align-items:center;flex-wrap:wrap;'
+                        + 'width:min(720px,calc(100vw - 24px));box-sizing:border-box;padding:12px 14px;border-radius:12px;background:' + (sigue ? '#b54708' : '#b42318')
+                        + ';color:#fff;font:14px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35)');
+                    caja.innerHTML = sigue
+                        ? '<span style="flex:1 1 240px"><b style="display:block">SIN INTERNET · MODO CONTINGENCIA</b>Esta computadora sí puede seguir vendiendo: quedan '
+                            + e32 + ' e-NCF de consumo' + (e31 ? ' y ' + e31 + ' de crédito fiscal' : '') + '.</span>'
+                            + '<button type="button" style="font:700 13px system-ui;padding:9px 14px;border-radius:9px;border:0;background:#fff;color:#93370d;cursor:pointer">Vender en contingencia</button>'
+                        : '<span><b style="display:block">SIN INTERNET · COMPUTADORA BLOQUEADA</b>Esta computadora no tiene comprobantes para vender sin internet. '
+                            + 'Vende en una que diga «Modo contingencia» o espera a que vuelva el internet.</span>';
+                    var btn = caja.querySelector('button');
+                    if (btn) btn.addEventListener('click', function () { invocar('abrir_venta_offline').catch(function () {}); });
+                    caja.hidden = false;
+                });
             }
             function probar() {
                 var ctrl = window.AbortController ? new AbortController() : null;
