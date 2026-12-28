@@ -41,6 +41,7 @@
         "allow-dgii-enviar",
         "allow-dgii-consultar",
         "allow-dgii-directorio",
+        "allow-dgii-trackids",
         "allow-pin-estado",
         "allow-pin-bloquear",
         "allow-offline-pc",
