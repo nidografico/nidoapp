@@ -552,7 +552,8 @@ pub(crate) fn firmar_interno(app: &AppHandle, empresa: &str, xml: &str, fecha_ho
     let remoto = origen.starts_with("http");
     match raiz.as_str() {
         "ANECF" => crate::pin::pedir_pin(app, "Anular e-NCF ante la DGII")?,
-        "ACECF" => crate::pin::pedir_pin(app, "Aprobación comercial de una factura de proveedor")?,
+        // 27-dic-2026 (Erick: «el paso 3 pide el PIN cada vez; si ya se marcó firma automática debe firmar sin PIN»): la
+        // aprobación comercial sigue la regla de firma automática que escogió el dueño, como los e-CF. Anular sigue con PIN.
         "SemillaModel" => crate::pin::asegurar_local(app, "Entrar a la DGII")?,
         // 24-dic-2026 (decisión de Erick): el acuse de recibo se firma sin PIN mientras la app esté abierta. Solo dice «recibí
         // tu factura» (no sirve para facturar ni anular) y la DGII lo exige en segundos, a cualquier hora (bares de noche).
@@ -614,6 +615,7 @@ fn motivo_de(raiz: &str, xml: &str) -> String {
         "ECF" => "Firmar el comprobante",
         "RFCE" => "Firmar el resumen del comprobante",
         "ARECF" => "Firmar el acuse de recibo",
+        "ACECF" => "Aprobación comercial de la factura",
         _ => "Firmar un documento de la DGII",
     };
     if encf.is_empty() { que.to_string() } else { format!("{que} {encf}") }
