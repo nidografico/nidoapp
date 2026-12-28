@@ -544,6 +544,7 @@ pub fn run() {
         dgii::dgii_enviar,
         dgii::dgii_consultar,
         dgii::dgii_directorio,
+        dgii::dgii_trackids,
         pin::pin_estado,
         pin::pin_verificar,
         pin::pin_bloquear,
