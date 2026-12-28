@@ -36,6 +36,8 @@ const COMANDOS: &[&str] = &[
     "dgii_enviar",
     "dgii_consultar",
     "dgii_directorio",
+    // 27-dic-2026: ¿la DGII recibió estos e-NCF? (antes de liberar los que una PC no usó)
+    "dgii_trackids",
     // 20-dic-2026: PIN (src/pin.rs). pin_verificar y cerrar_pin solo en la capacidad «pin» (ventana local).
     "pin_estado",
     "pin_verificar",
