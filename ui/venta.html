@@ -28,6 +28,8 @@ header.top small { opacity: .85; }
 .aviso { margin: 10px 16px 0; padding: 10px 14px; border-radius: 12px; background: #fffaeb; border: 1px solid #fedf89; color: var(--aviso); }
 .aviso.mal { background: #fef3f2; border-color: #fecdca; color: #912018; }
 .aviso.bien { background: #ecfdf3; border-color: #abefc6; color: #05603a; }
+/* 27-dic-2026: empezó otra autorización de la DGII (Secuencias e-NCF, «en espera y entra sola») */
+.aviso.nuevos { background: #eff8ff; border-color: #b2ddff; color: #175cd3; font-weight: 600; }
 /* Empresas */
 #empresas { max-width: 560px; margin: 40px auto; padding: 0 16px; display: grid; gap: 12px; }
 .emp { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: #fff; border: 1px solid var(--borde); border-radius: 14px; }
@@ -233,6 +235,7 @@ header.top small { opacity: .85; }
 
 <section id="hecho" hidden>
     <div class="aviso bien" id="hechoMsg"></div>
+    <div class="aviso nuevos" id="hechoNuevos" role="status" hidden></div>
     <div class="acciones"><button type="button" class="pri" id="imprimir">Imprimir ticket</button><button type="button" class="pri" id="imprimirCarta">Imprimir carta</button><button type="button" id="verCarta">Ver carta</button><button type="button" id="nueva">Nueva venta</button></div>
     <div id="ticket"></div>
     <div id="carta" hidden></div>
@@ -279,18 +282,24 @@ header.top small { opacity: .85; }
             });
             return;
         }
+        // 28-dic-2026 (pedido de Erick): sin comprobantes reservados la empresa queda bloqueada en esta PC (no se puede vender)
         box.innerHTML = '<h2 style="margin:0">¿Con qué empresa vendes?</h2>' + lista.map(function (e, i) {
             var q = (e.bloques && e.bloques.E32 ? e.bloques.E32.restantes : 0);
+            var q31 = (e.bloques && e.bloques.E31 ? e.bloques.E31.restantes : 0);
+            var sin = q + q31 <= 0;
             return '<div class="emp"><div><b>' + esc(e.nombre || ('RNC ' + e.rnc)) + '</b><small>RNC ' + esc(e.rnc) + ' · copia del ' + esc(fecha(e.fecha))
-                + ' · ' + q + ' e-NCF de consumo · ' + e.pendientes + ' venta(s) sin subir</small></div><button type="button" class="pri" data-i="' + i + '">Vender</button></div>';
+                + ' · ' + q + ' e-NCF de consumo' + (q31 ? ' y ' + q31 + ' de crédito fiscal' : '') + ' · ' + e.pendientes + ' venta(s) sin subir</small>'
+                + (sin ? '<small style="color:#b42318;font-weight:700">Bloqueada: esta computadora no tiene comprobantes para vender sin internet. Vende en otra que esté en contingencia.</small>' : '')
+                + '</div>' + (sin ? '<button type="button" disabled>Sin comprobantes</button>' : '<button type="button" class="pri" data-i="' + i + '">Vender</button>') + '</div>';
         }).join('');
         box.onclick = function (ev) {
             var b = ev.target.closest('button[data-i]');
             if (b) abrir(lista[Number(b.getAttribute('data-i'))]);
         };
-        if (lista.length === 1) abrir(lista[0]);
+        if (lista.length === 1 && !sinComprobantes(lista[0].bloques)) abrir(lista[0]);
     }).catch(function (e) { $('empresas').innerHTML = '<div class="aviso mal">' + esc(e) + '</div>'; });
 
+    function sinComprobantes(b) { b = b || {}; return ((b.E32 || {}).restantes || 0) + ((b.E31 || {}).restantes || 0) <= 0; }
     function fecha(iso) { var d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString('es-DO', { dateStyle: 'short', timeStyle: 'short' }); }
 
     function abrir(e) {
@@ -312,6 +321,11 @@ header.top small { opacity: .85; }
                 aviso('Llevas más de ' + lim.bloqueo_horas + ' horas sin conexión. Conéctate a internet para subir las ventas y poner al día la copia antes de seguir vendiendo.', 'mal');
             } else if (h >= lim.aviso_horas) {
                 aviso('Llevas ' + h + ' horas sin conexión. Conéctate pronto: a las ' + lim.bloqueo_horas + ' horas la app deja de vender sin conexión.');
+            }
+            if (sinComprobantes(c.bloques)) {
+                aviso('<b>Computadora bloqueada:</b> no le quedan comprobantes (e-NCF) para vender sin internet. Vende en otra computadora que esté en contingencia, o espera a que vuelva el internet.', 'mal');
+            } else {
+                aviso('<b>Modo contingencia:</b> esta computadora sigue vendiendo sin internet. Cada factura sale con su e-NCF reservado y se envía a la DGII sola al volver la conexión.');
             }
             if (c.prueba) aviso('Ambiente de pruebas de la DGII: los comprobantes no tienen validez fiscal.');
             estado();
@@ -484,7 +498,7 @@ header.top small { opacity: .85; }
         $('tItbis').textContent = m(t.itbis);
         $('tTotal').textContent = 'RD$ ' + m(t.total);
         var h = copia && copia.horas_sin_conexion, lim = (copia && copia.limites) || { bloqueo_horas: 72 };
-        $('emitir').disabled = !carrito.length || h == null || h >= lim.bloqueo_horas;
+        $('emitir').disabled = !carrito.length || h == null || h >= lim.bloqueo_horas || sinComprobantes(copia && copia.bloques);
         $('recibido').hidden = $('cobro').value !== 'efectivo';
         tipo();
     }
@@ -567,6 +581,7 @@ header.top small { opacity: .85; }
             copia.pendientes = r.pendientes;
             var b = copia.bloques && copia.bloques[r.encf.slice(0, 3)];
             if (b) b.restantes = Math.max(0, (b.restantes || 0) - 1);
+            if (sinComprobantes(copia.bloques)) aviso('<b>Se acabaron los comprobantes de esta computadora:</b> queda bloqueada hasta que vuelva el internet. Sigue vendiendo en otra que esté en contingencia.', 'mal');
             estado();
             ticket(r);
             carta(r);
@@ -575,6 +590,7 @@ header.top small { opacity: .85; }
             $('hecho').hidden = false;
             $('hechoMsg').textContent = r.encf + ' emitido y firmado. Se enviará a la DGII cuando vuelva la conexión.'
                 + (r.devuelta > 0 ? ' Devuelta: RD$ ' + m(r.devuelta) + '.' : '');
+            avisoNuevos(r);
         }).catch(function (e) {
             var txt = String(e && e.message || e);
             if (conUsuarios && /PIN de venta|ya no puede vender/.test(txt)) { pedirUsuario(txt); return; }
@@ -584,6 +600,22 @@ header.top small { opacity: .85; }
             totales();
         });
     };
+
+    // 27-dic-2026: cada autorización de la DGII trae su vencimiento; si cambia, empezaron comprobantes nuevos y el número salta.
+    // Se avisa una vez por tipo y autorización en esta computadora (como el aviso de la caja en la web: assets/js/ncf-novedad.js).
+    function avisoNuevos(r) {
+        var el = $('hechoNuevos'), pref = String(r.encf || '').slice(0, 3), vence = String(r.vence || '').slice(0, 10);
+        el.hidden = true;
+        if (!pref || !/^\d{4}-\d{2}-\d{2}$/.test(vence)) return;
+        var clave = 'nido_ncf_vence_' + (emp && emp.rnc || '') + '_' + pref, antes = '';
+        try { antes = localStorage.getItem(clave) || ''; localStorage.setItem(clave, vence); } catch (e) { return; }
+        if (!antes || antes === vence) return;
+        var meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+        var fecha = Number(vence.slice(8, 10)) + ' ' + meses[Number(vence.slice(5, 7)) - 1] + ' ' + vence.slice(0, 4);
+        el.textContent = 'Empezaron los ' + pref + ' nuevos (vencen el ' + fecha + '). Es normal que el número cambie: '
+            + 'el sistema pasó solo a la autorización siguiente de la DGII.';
+        el.hidden = false;
+    }
 
     function ticket(r) {
         var e = r.empresa || {}, c = r.cliente || {}, t = r.totales || {};
