@@ -42,6 +42,8 @@ pub(crate) fn url(ambiente: &str, servicio: &str) -> Result<String, String> {
         "anulacion" => ("ecf.dgii.gov.do", "anulacionrangos/api/operaciones/anularrango"),
         "consulta_resultado" => ("ecf.dgii.gov.do", "consultaresultado/api/consultas/estado"),
         "directorio" => ("ecf.dgii.gov.do", "consultadirectorio/api/consultas/obtenerdirectorioporrnc"),
+        // 27-dic-2026: ¿la DGII recibió este e-NCF? (antes de liberar números que una PC no usó)
+        "consulta_trackids" => ("ecf.dgii.gov.do", "consultatrackids/api/trackids/consulta"),
         _ => return Err(format!("Servicio de la DGII no permitido: «{servicio}»")),
     };
     Ok(format!("https://{host}/{r}/{camino}"))
@@ -235,6 +237,35 @@ pub async fn dgii_consultar(app: AppHandle, webview: tauri::Webview, empresa: St
     .map_err(|e| e.to_string())?
 }
 
+/// e-NCF con forma válida: E + tipo (2 dígitos) + secuencia (10 dígitos).
+fn encf_valido(e: &str) -> bool {
+    e.len() == 13 && e.starts_with('E') && e[1..].chars().all(|c| c.is_ascii_digit())
+}
+
+/// 27-dic-2026 (pedido de Erick): antes de liberar números reservados que una PC no usó, pregunta a la DGII si recibió
+/// alguno (Consulta TrackIds: RNC emisor + e-NCF). Hasta 100 por llamada; devuelve la respuesta de cada uno tal cual y el
+/// servidor la interpreta (lista vacía = nunca llegó). El RNC es el de la empresa del certificado: no se consulta otro.
+#[tauri::command]
+pub async fn dgii_trackids(app: AppHandle, webview: tauri::Webview, empresa: String, ambiente: String, encfs: Vec<String>) -> Result<Value, String> {
+    let origen = webview.url().map(|u| u.origin().ascii_serialization()).unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        let rnc = firma::rnc_valido(&empresa)?;
+        if encfs.is_empty() || encfs.len() > 100 || !encfs.iter().all(|e| encf_valido(e)) {
+            return Err("Lista de e-NCF no válida (de 1 a 100).".into());
+        }
+        let base = url(&ambiente, "consulta_trackids")?;
+        let mut out = Vec::with_capacity(encfs.len());
+        for e in &encfs {
+            let destino = format!("{base}?RncEmisor={rnc}&Encf={e}");
+            let (http, cuerpo) = get_con_token(&app, &empresa, &ambiente, &origen, &destino)?;
+            out.push(json!({ "encf": e, "http": http, "cuerpo": cuerpo }));
+        }
+        Ok(json!({ "rnc": rnc, "resultados": out }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Si la app tiene un token vigente para ese ambiente (nunca devuelve el token).
 #[tauri::command]
 pub fn dgii_token_estado(empresa: String, ambiente: String) -> Value {
@@ -254,6 +285,15 @@ pub(crate) fn token_vigente(empresa: &str, ambiente: &str) -> Option<String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn trackids_solo_encf_validos() {
+        assert!(encf_valido("E310000000033"));
+        assert!(!encf_valido("E31000000003"));
+        assert!(!encf_valido("B010000000001"));
+        assert!(!encf_valido("E31000000003&"));
+        assert_eq!(url("produccion", "consulta_trackids").unwrap(), "https://ecf.dgii.gov.do/ecf/consultatrackids/api/trackids/consulta");
+    }
 
     #[test]
     fn solo_direcciones_de_la_dgii() {
