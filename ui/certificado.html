@@ -141,7 +141,7 @@ button.peligro { color: var(--mal); }
                 + '<dt>Titular</dt><dd>' + esc(e.sujeto) + '</dd>'
                 + '<dt>Vence</dt><dd>' + esc(e.vence) + '</dd>'
                 + '<dt>Huella</dt><dd>' + esc(e.huella) + '</dd>'
-                + '<dt>Firma</dt><dd>' + (d.pin && d.pin.autorizado_min ? 'automática ' + d.pin.autorizado_min + ' min más' : 'pide el PIN') + (d.pin && d.pin.regla_min === 0 ? ' · regla: PIN cada vez' : '') + '</dd></dl>';
+                + '<dt>Firma</dt><dd>' + (d.pin && d.pin.siempre ? 'automática siempre' : d.pin && d.pin.autorizado_min ? 'automática ' + d.pin.autorizado_min + ' min más' : 'pide el PIN') + (d.pin && d.pin.regla_min === 0 ? ' · regla: PIN cada vez' : '') + '</dd></dl>';
         } else {
             $('actual').innerHTML = '<span class="estado">Sin certificado para esta empresa</span>' + (e && e.error ? '<p class="nota" style="margin-top:8px">' + esc(e.error) + '</p>' : '');
         }
