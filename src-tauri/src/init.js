@@ -112,13 +112,9 @@
             function mostrar(sin) {
                 if (!sin) { if (caja) caja.hidden = true; return; }
                 try { if (window.OfflinePuente && window.OfflinePuente.contingencia) { if (caja) caja.hidden = true; return; } } catch (e) {}
-                invocar('offline_empresas').catch(function () { return []; }).then(function (lista) {
-                    var e32 = 0, e31 = 0;
-                    (Array.isArray(lista) ? lista : []).forEach(function (x) {
-                        var b = (x && x.bloques) || {};
-                        e32 += Number((b.E32 || {}).restantes) || 0;
-                        e31 += Number((b.E31 || {}).restantes) || 0;
-                    });
+                // 1-ene-2027: offline_empresas solo responde a la ventana de venta; aquí siempre salía «bloqueada»
+                invocar('offline_contingencia').catch(function () { return null; }).then(function (n) {
+                    var e32 = Number(n && n.e32) || 0, e31 = Number(n && n.e31) || 0;
                     var sigue = e32 + e31 > 0;
                     if (!caja) {
                         caja = document.createElement('div');
@@ -143,14 +139,18 @@
             function probar() {
                 var ctrl = window.AbortController ? new AbortController() : null;
                 var corte = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
-                fetch(location.origin + '/', { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+                fetch(location.origin + '/app/assets/conexion.txt', { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
                     .then(function () { fallos = 0; mostrar(false); })
                     .catch(function () { fallos++; if (fallos >= 2 || !navigator.onLine) mostrar(true); })
                     .finally(function () { clearTimeout(corte); });
             }
             window.addEventListener('offline', function () { mostrar(true); });
             window.addEventListener('online', function () { fallos = 0; probar(); });
-            setInterval(function () { if (!document.hidden || !navigator.onLine) probar(); }, 60000);
+            // 1-ene-2027: el panel ya lo comprueba (offline-puente.js) y una ventana de imprimir no lo necesita
+            setInterval(function () {
+                if (!caja && ((window.OfflinePuente && window.OfflinePuente.contingencia) || /\/imprimir-/.test(location.pathname))) return;
+                if (!document.hidden || !navigator.onLine) probar();
+            }, 60000);
         })();
     }
 })();
