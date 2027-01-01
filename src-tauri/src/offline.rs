@@ -915,6 +915,30 @@ pub fn offline_empresas(app: AppHandle, window: tauri::WebviewWindow) -> Result<
     Ok(json!(out))
 }
 
+/// 1-ene-2027: para el aviso «sin internet» fuera del panel (init.js): cuántos e-NCF le quedan a esta PC, sumados.
+/// Las páginas del servidor pueden pedirlo, así que no dice de qué empresas son (para eso, offline_empresas).
+#[tauri::command]
+pub fn offline_contingencia(app: AppHandle) -> Result<Value, String> {
+    let g = crate::firma::leer_guardado(&app);
+    let (mut e32, mut e31) = (0, 0);
+    if let Some(certs) = g.get("certs").and_then(|v| v.as_object()) {
+        for rnc in certs.keys() {
+            let ruta = carpeta(&app)?.join(format!("{rnc}.db"));
+            if !ruta.exists() {
+                continue;
+            }
+            let c = abrir_base(&ruta)?;
+            if estado_base(&c)["tiene_copia"] != json!(true) {
+                continue;
+            }
+            let r = resumen_bloques(&c)?;
+            e32 += r["tengo"]["E32"]["restantes"].as_i64().unwrap_or(0);
+            e31 += r["tengo"]["E31"]["restantes"].as_i64().unwrap_or(0);
+        }
+    }
+    Ok(json!({ "e32": e32, "e31": e31 }))
+}
+
 /// La copia abierta (pide el PIN) con lo que la pantalla necesita: productos, clientes, límites y e-NCF que quedan.
 #[tauri::command]
 pub async fn offline_venta_datos(app: AppHandle, window: tauri::WebviewWindow, empresa: String) -> Result<Value, String> {
