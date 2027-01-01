@@ -56,6 +56,7 @@
         "allow-offline-retirar",
         "allow-abrir-venta-offline",
         "allow-offline-motivo-guardar",
+        "allow-offline-contingencia",
         "allow-impresora-lista",
         "allow-impresora-guardar",
         "allow-imprimir-ticket",
