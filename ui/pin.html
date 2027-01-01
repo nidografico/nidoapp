@@ -55,6 +55,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
         var m = e.regla_min, siempre = /Anular|Aprobación/.test(e.motivo || '');
         $('que').textContent = siempre ? 'Este documento siempre pide tu PIN. Escríbelo para firmarlo.'
             : m === 0 ? 'Tu regla es pedir el PIN cada vez. Escríbelo para firmar este documento.'
+            : m === e.siempre_min ? 'Escribe tu PIN: la app firmará sola lo que mande el sistema hasta que tú lo cambies en «Certificado».'
             : 'Escribe tu PIN: la app firmará sola lo que mande el sistema durante ' + (m >= 60 ? (m / 60) + (m === 60 ? ' hora' : ' horas') : m + ' minutos') + ' (lo decides tú en «Certificado»).';
     });
     $('f').onsubmit = function (ev) {
