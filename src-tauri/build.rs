@@ -62,6 +62,7 @@ const COMANDOS: &[&str] = &[
     "abrir_venta_offline",
     "cerrar_venta_offline",
     "offline_empresas",
+    "offline_contingencia",
     "offline_motivo_guardar",
     "offline_motivos",
     "offline_venta_datos",
