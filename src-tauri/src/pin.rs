@@ -6,7 +6,13 @@
 //   * Las reglas de firma automática las define y cambia SOLO el dueño, en la ventana local «Certificado» y con su PIN
 //     (reglas_firma_guardar). El panel no puede leerlas para cambiarlas ni pedir firmas fuera de ellas.
 //   * Ese tiempo vale para lo que pide el panel (servidor). Lo que se hace en las ventanas locales de la app (venta sin
-//     conexión, archivo del portal) y la semilla de la DGII siguen con 1 hora (LOCAL).
+//     conexión, archivo del portal) sigue con 1 hora (LOCAL).
+// 1-ene-2027 (Erick: «si ya lo puse automático no tiene sentido pedirlo en cada venta»):
+//   * La semilla (entrar a la DGII) sigue la regla del dueño: con 1 hora fija, el PIN volvía a salir aunque la regla fuera 12 h.
+//   * Regla «Siempre»: queda guardada, no vence y sigue al cerrar la app, hasta que el dueño la cambie o toque «Bloquear
+//     ahora» (queda en pausa hasta el próximo PIN). Las copias para vender sin internet están cifradas con el PIN: al abrir
+//     la app, esa venta lo pide una vez.
+//   * Guardar la regla (pide el PIN) ya deja autorizado: no se pide otra vez en la primera venta.
 //   * Las anulaciones (ANECF) piden el PIN siempre (pedir_pin). 27-dic-2026 (Erick): la aprobación comercial (ACECF) ya no;
 //     sigue la regla de firma automática del dueño, como los e-CF.
 // - 5 fallos seguidos bloquean 15 minutos (queda guardado: cerrar la app no lo salta).
@@ -29,7 +35,10 @@ pub(crate) const OPCIONES_MIN: &[(u64, &str)] = &[
     (60, "1 hora"),
     (240, "4 horas"),
     (720, "Todo el día (12 horas)"),
+    (SIEMPRE, "Siempre (hasta que yo lo cambie)"),
 ];
+/// Minutos que representan «Siempre» (10 años): un número, para que el panel siga leyendo autorizado_min > 0.
+pub(crate) const SIEMPRE: u64 = 5_256_000;
 const REGLA_INICIAL: u64 = 60;
 const LOCAL: Duration = Duration::from_secs(60 * 60);
 const MAX_FALLOS: u64 = 5;
@@ -80,10 +89,30 @@ pub(crate) fn regla_min(app: &AppHandle) -> u64 {
     if OPCIONES_MIN.iter().any(|(m, _)| *m == v) { v } else { REGLA_INICIAL }
 }
 
+/// ¿Está encendida la regla «Siempre»? (guardada con el PIN del dueño y sin pausa)
+fn siempre_activa(g: &Value) -> bool {
+    g.get("pin").is_some_and(|p| !p.is_null())
+        && g.pointer("/reglas/autoriza_min").and_then(|v| v.as_u64()) == Some(SIEMPRE)
+        && g.pointer("/reglas/pausada").and_then(|v| v.as_bool()) != Some(true)
+}
+
+/// Pausa o reanuda la regla «Siempre» (con otra regla, o sin PIN, no toca nada).
+fn pausar_siempre(app: &AppHandle, pausa: bool) {
+    let mut g = firma::leer_guardado(app);
+    if g.get("pin").is_none() || g.pointer("/reglas/autoriza_min").and_then(|v| v.as_u64()) != Some(SIEMPRE) || siempre_activa(&g) != pausa {
+        return;
+    }
+    g["reglas"]["pausada"] = json!(pausa);
+    if let Err(e) = firma::escribir_guardado(app, &g) {
+        eprintln!("regla de firma: {e}");
+    }
+}
+
 pub(crate) fn autorizar_ahora(app: &AppHandle) {
+    pausar_siempre(app, false);
     let regla = regla_min(app);
     if let Ok(mut g) = AUTORIZADO_HASTA.lock() {
-        *g = if regla == 0 { None } else { Some(Instant::now() + Duration::from_secs(regla * 60)) };
+        *g = if regla == 0 || regla == SIEMPRE { None } else { Some(Instant::now() + Duration::from_secs(regla * 60)) };
     }
     if let Ok(mut g) = LOCAL_HASTA.lock() {
         *g = Some(Instant::now() + LOCAL);
@@ -100,12 +129,18 @@ fn minutos(m: &Mutex<Option<Instant>>) -> u64 {
 }
 
 /// Minutos que le quedan a la firma automática de lo que pide el panel.
-pub(crate) fn minutos_autorizado() -> u64 {
+pub(crate) fn minutos_autorizado(app: &AppHandle) -> u64 {
+    if siempre_activa(&firma::leer_guardado(app)) {
+        return SIEMPRE;
+    }
     minutos(&AUTORIZADO_HASTA)
 }
 
-/// Minutos que le quedan a la autorización de las ventanas locales (venta sin conexión, portal, semilla).
-pub(crate) fn minutos_local() -> u64 {
+/// Minutos que le quedan a la autorización de las ventanas locales (venta sin conexión, portal).
+pub(crate) fn minutos_local(app: &AppHandle) -> u64 {
+    if siempre_activa(&firma::leer_guardado(app)) {
+        return SIEMPRE;
+    }
     minutos(&LOCAL_HASTA)
 }
 
@@ -120,15 +155,23 @@ fn avisar_esperando(ok: bool) {
 /// Llamar desde un hilo que puede esperar (no el principal). Lo que pide el panel: si la regla del dueño no tiene tiempo
 /// vigente, abre la ventana del PIN y espera hasta 2 minutos a que la persona lo escriba.
 pub(crate) fn asegurar_autorizado(app: &AppHandle, motivo: &str) -> Result<(), String> {
-    if minutos_autorizado() > 0 {
+    if minutos_autorizado(app) > 0 {
         return Ok(());
     }
     pedir_pin(app, motivo)
 }
 
-/// Ventanas locales de la app (venta sin conexión, archivo del portal) y la semilla de la DGII.
+/// La semilla de la DGII: vale la regla del dueño o la hora de las ventanas locales, lo que dure más.
+pub(crate) fn asegurar_semilla(app: &AppHandle) -> Result<(), String> {
+    if minutos_autorizado(app) > 0 || minutos_local(app) > 0 {
+        return Ok(());
+    }
+    pedir_pin(app, "Entrar a la DGII")
+}
+
+/// Ventanas locales de la app (venta sin conexión, archivo del portal).
 pub(crate) fn asegurar_local(app: &AppHandle, motivo: &str) -> Result<(), String> {
-    if minutos_local() > 0 {
+    if minutos_local(app) > 0 {
         return Ok(());
     }
     pedir_pin(app, motivo)
@@ -193,7 +236,9 @@ pub fn pin_estado(app: AppHandle) -> Value {
     let bloqueado = p.get("bloqueado_hasta").and_then(|v| v.as_u64()).unwrap_or(0).saturating_sub(ahora_seg());
     json!({
         "tiene_pin": !p.is_null(),
-        "autorizado_min": minutos_autorizado(),
+        "autorizado_min": minutos_autorizado(&app),
+        "siempre": siempre_activa(&g),
+        "siempre_min": SIEMPRE,
         "bloqueado_seg": bloqueado,
         "regla_min": regla_min(&app),
         "motivo": MOTIVO.lock().map(|m| m.clone()).unwrap_or_default(),
@@ -212,7 +257,7 @@ pub fn pin_verificar(app: AppHandle, window: tauri::WebviewWindow, pin: String) 
     crate::offline::al_verificar_pin(&app, &pin); // F9-02: abre la copia local para vender sin conexión
     avisar_esperando(true);
     let _ = window.close();
-    Ok(json!({ "ok": true, "autorizado_min": minutos_autorizado() }))
+    Ok(json!({ "ok": true, "autorizado_min": minutos_autorizado(&app) }))
 }
 
 /// Revisa el PIN de la app con sus intentos y bloqueo (ventana del PIN y al agregar otro certificado). No autoriza.
@@ -250,7 +295,8 @@ pub(crate) fn verificar(app: &AppHandle, pin: &str) -> Result<(), String> {
 
 /// Quita la autorización ya (botón «Bloquear ahora»). Lo puede pedir el panel: solo resta permisos.
 #[tauri::command]
-pub fn pin_bloquear() {
+pub fn pin_bloquear(app: AppHandle) {
+    pausar_siempre(&app, true);
     if let Ok(mut g) = AUTORIZADO_HASTA.lock() {
         *g = None;
     }
@@ -289,15 +335,9 @@ pub fn reglas_firma_guardar(app: AppHandle, window: tauri::WebviewWindow, regla_
     let mut g = firma::leer_guardado(&app);
     g["reglas"] = json!({ "autoriza_min": regla_min, "cambiada": ahora_seg() });
     firma::escribir_guardado(&app, &g)?;
-    // Lo que ya estaba autorizado no puede durar más que la regla nueva
-    if let Ok(mut a) = AUTORIZADO_HASTA.lock() {
-        let tope = Instant::now() + Duration::from_secs(regla_min * 60);
-        *a = match *a {
-            _ if regla_min == 0 => None,
-            Some(h) if h > tope => Some(tope),
-            otro => otro,
-        };
-    }
+    // Acaba de escribir su PIN: queda autorizado desde ya con la regla nueva (con «cada vez», nada queda autorizado)
+    autorizar_ahora(&app);
+    crate::offline::al_verificar_pin(&app, &pin);
     firma::anotar_regla(&app, regla_min);
     reglas_firma(app, window)
 }
@@ -310,6 +350,19 @@ mod pruebas {
     fn las_opciones_de_firma_automatica_incluyen_cada_vez_y_la_inicial() {
         assert!(OPCIONES_MIN.iter().any(|(m, _)| *m == 0));
         assert!(OPCIONES_MIN.iter().any(|(m, _)| *m == REGLA_INICIAL));
+    }
+
+    #[test]
+    fn siempre_queda_guardada_y_solo_vale_con_pin_y_sin_pausa() {
+        assert!(OPCIONES_MIN.iter().any(|(m, _)| *m == SIEMPRE));
+        let g = json!({ "pin": { "hash": "x" }, "reglas": { "autoriza_min": SIEMPRE } });
+        assert!(siempre_activa(&g));
+        let leida: Value = serde_json::from_str(&g.to_string()).unwrap();
+        assert!(siempre_activa(&leida), "sigue igual al volver a abrir la app");
+        assert!(!siempre_activa(&json!({ "pin": { "hash": "x" }, "reglas": { "autoriza_min": SIEMPRE, "pausada": true } })));
+        assert!(!siempre_activa(&json!({ "pin": { "hash": "x" }, "reglas": { "autoriza_min": 720 } })));
+        assert!(!siempre_activa(&json!({ "reglas": { "autoriza_min": SIEMPRE } })), "sin PIN no");
+        assert!(!siempre_activa(&Value::Null));
     }
 
     #[test]
