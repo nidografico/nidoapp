@@ -103,8 +103,8 @@ header.top small { opacity: .85; }
 #carta .ri-pie { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
 #carta .ri-qr-col, #carta .ri-qr-col * { font-family: 'Times New Roman', Times, serif; }
 #carta .ri-qr-col { flex: 0 0 auto; font-size: 11px; line-height: 1.3; }
-#carta .ri-qr { display: block; width: 90px; height: 90px; margin: 0 0 2px; }
-#carta .ri-qr svg { width: 90px; height: 90px; display: block; }
+#carta .ri-qr { display: block; width: 120px; height: 120px; margin: 0 0 2px; }
+#carta .ri-qr svg { width: 120px; height: 120px; display: block; }
 #carta .ri-totales { border-collapse: collapse; font-size: 10.5px; margin-left: auto; }
 #carta .ri-totales th { text-align: right; font-weight: 700; padding: 1px 6px; white-space: nowrap; }
 #carta .ri-totales td { border: 1px solid var(--ri-borde); background: var(--ri-valor); text-align: right; padding: 1px 6px; min-width: 140px; white-space: nowrap; }
@@ -702,8 +702,8 @@ header.top small { opacity: .85; }
         if (/^#[0-9a-f]{3,8}$/i.test(k.color || '')) { el.style.setProperty('--ri-azul', k.color); el.style.setProperty('--ri-linea', k.color); }
         var h = '';
         if (r.prueba) h += '<div class="ecf-banner">Documento de prueba — no tiene validez fiscal</div>';
-        h += '<header class="ri-head"><div class="ri-emisor">';
         if (r.logo && k.logo !== false) h += '<img src="' + esc(r.logo) + '" alt="Logo" class="ri-logo' + (k.logo_tam === 'pequeno' ? ' ri-logo--chico' : '') + '">';
+        h += '<header class="ri-head"><div class="ri-emisor">'; // el logo va encima: el título queda a la altura del nombre (modelos de la DGII)
         h += '<div class="ri-comercial">' + esc(comercial) + '</div>';
         if (razon) h += '<div class="ri-razon">' + esc(razon) + '</div>';
         // Orden de los «Modelos Ilustrativos de RI» de la DGII; el teléfono (Modelos 3 y 4) después de la dirección
