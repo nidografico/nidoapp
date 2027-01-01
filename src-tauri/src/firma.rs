@@ -382,7 +382,7 @@ pub fn cert_borrar(app: AppHandle, window: tauri::WebviewWindow, empresa: Option
             }
         }
         let _ = fs::remove_file(carpeta(&app)?.join("certificado.json"));
-        crate::pin::pin_bloquear();
+        crate::pin::pin_bloquear(app.clone());
         return cert_ventana(app, window);
     }
     let rnc = rnc_valido(empresa.as_deref().unwrap_or(""))?;
@@ -394,7 +394,7 @@ pub fn cert_borrar(app: AppHandle, window: tauri::WebviewWindow, empresa: Option
     if lista.is_empty() {
         // Sin certificados no queda nada que proteger: el próximo crea su PIN.
         let _ = fs::remove_file(carpeta(&app)?.join("certificado.json"));
-        crate::pin::pin_bloquear();
+        crate::pin::pin_bloquear(app.clone());
     } else {
         g["certs"] = Value::Object(lista);
         escribir_guardado(&app, &g)?;
@@ -554,7 +554,7 @@ pub(crate) fn firmar_interno(app: &AppHandle, empresa: &str, xml: &str, fecha_ho
         "ANECF" => crate::pin::pedir_pin(app, "Anular e-NCF ante la DGII")?,
         // 27-dic-2026 (Erick: «el paso 3 pide el PIN cada vez; si ya se marcó firma automática debe firmar sin PIN»): la
         // aprobación comercial sigue la regla de firma automática que escogió el dueño, como los e-CF. Anular sigue con PIN.
-        "SemillaModel" => crate::pin::asegurar_local(app, "Entrar a la DGII")?,
+        "SemillaModel" => crate::pin::asegurar_semilla(app)?,
         // 24-dic-2026 (decisión de Erick): el acuse de recibo se firma sin PIN mientras la app esté abierta. Solo dice «recibí
         // tu factura» (no sirve para facturar ni anular) y la DGII lo exige en segundos, a cualquier hora (bares de noche).
         // El RNC del comprador ya se comprobó arriba: solo acuses de la empresa de este certificado.
