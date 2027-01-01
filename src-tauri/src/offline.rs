@@ -720,7 +720,9 @@ pub(crate) fn al_verificar_pin(app: &AppHandle, pin: &str) {
 /// La copia abierta, para la pantalla de venta sin conexión (F9-04). Pide el PIN si hace falta.
 pub(crate) fn copia_abierta(app: &AppHandle, empresa: &str) -> Result<Value, String> {
     let rnc = empresa_con_cert(app, empresa)?;
-    if abierta(&rnc).is_none() || crate::pin::minutos_local() == 0 {
+    if abierta(&rnc).is_none() {
+        crate::pin::pedir_pin(app, "Abrir la venta sin conexión")?; // la copia solo se abre con el PIN, aunque la firma sea automática
+    } else {
         crate::pin::asegurar_local(app, "Abrir la venta sin conexión")?;
     }
     let p = abierta(&rnc).ok_or("La copia de esta computadora no se abre con este PIN. Un administrador puede abrirla desde el panel con conexión.")?;
@@ -791,7 +793,7 @@ pub fn offline_estado(app: AppHandle, empresa: String) -> Value {
     match abrir_base(&ruta) {
         Ok(c) => {
             let mut e = estado_base(&c);
-            e["abierta"] = json!(abierta(&rnc).is_some() && crate::pin::minutos_local() > 0);
+            e["abierta"] = json!(abierta(&rnc).is_some() && crate::pin::minutos_local(&app) > 0);
             e
         }
         Err(err) => json!({ "tiene_copia": false, "error": err }),
@@ -1025,7 +1027,7 @@ pub async fn offline_ventas_por_subir(app: AppHandle, empresa: String) -> Result
             return Ok(json!({ "ventas": [], "pendientes": 0 }));
         }
         if abierta(&rnc).is_none() {
-            crate::pin::asegurar_local(&app, "Subir las ventas hechas sin conexión")?;
+            crate::pin::pedir_pin(&app, "Subir las ventas hechas sin conexión")?;
         }
         let p = abierta(&rnc).ok_or("Las ventas de esta computadora no se abren con este PIN. Un administrador puede abrirlas con la llave de rescate.")?;
         Ok(json!({ "ventas": ventas_por_subir(&c, &p, 20)?, "pendientes": ventas_pendientes(&c) }))
