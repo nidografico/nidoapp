@@ -564,6 +564,7 @@ pub fn run() {
         offline::abrir_venta_offline,
         offline::cerrar_venta_offline,
         offline::offline_empresas,
+        offline::offline_contingencia,
         offline::offline_motivo_guardar,
         offline::offline_motivos,
         offline::offline_venta_datos,
